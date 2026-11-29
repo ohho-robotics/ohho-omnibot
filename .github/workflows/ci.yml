@@ -49,14 +49,17 @@ jobs:
           PYTHONPATH=omnibot-ai-engines pytest omnibot-ai-engines/data_engine/tests omnibot-ai-engines/lerobot_engine/tests -q
       - name: CPU line coverage
         run: python scripts/run_cpu_coverage.py
+      # Quota exhaustion must not fail a run; short retention keeps storage down.
       - name: Upload CPU coverage artifact
         uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: cpu-coverage
           path: |
             coverage/coverage-summary.txt
             coverage/cpu-coverage.json
+          retention-days: 3
 
   vla-engine:
     name: OmniVLA engine (vla_engine) tests
