@@ -1,0 +1,11 @@
+# Keep this file OS-agnostic. See user.bazelrc.example for a Windows
+# short output root (startup flags cannot be selected by platform config).
+common --verbose_failures
+
+test --test_output=errors
+test --test_summary=terse
+
+try-import %workspace%/user.bazelrc
+
+# Don't drop bazel-* symlinks into a checkout that the umbrella may load.
+common --experimental_convenience_symlinks=ignore

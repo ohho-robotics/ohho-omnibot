@@ -1,0 +1,9 @@
+module(
+    name = "ohho_omnibot",
+    version = "1.0.0",
+)
+
+# Header-only C++ pilot: mecanum kinematics (no ROS / ament). Existing
+# colcon/CMake and CI workflows are unchanged.
+bazel_dep(name = "rules_cc", version = "0.1.1")
+bazel_dep(name = "googletest", version = "1.15.2")

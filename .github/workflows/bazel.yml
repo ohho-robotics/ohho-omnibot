@@ -1,0 +1,26 @@
+name: bazel
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Additive Linux Bazel job for the header-only C++ kinematics pilot.
+# Does not replace colcon, ament_cmake_gtest, or the existing cpu CI job.
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: bazel test //... (linux)
+    runs-on: ${{ fromJSON(vars.CI_RUNNER_LINUX || '"ubuntu-24.04"') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Bazelisk
+        run: npm install -g @bazel/bazelisk
+
+      - name: bazel test //...
+        run: bazelisk test //...
