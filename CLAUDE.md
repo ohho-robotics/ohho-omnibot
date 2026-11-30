@@ -53,3 +53,21 @@ Mecanum wheel spacing and limits: `mecanum-kinematics/config/mecanum_params.yaml
 ## Test coverage
 
 CPU package line coverage is measured in CI (`scripts/run_cpu_coverage.py`). See [docs/test-coverage.md](docs/test-coverage.md).
+
+## Agent tooling (ECC and Graphify)
+
+This repository includes a project-local ECC Cursor adapter under `.cursor/` and advisory Graphify config. After a fresh clone, install local tools and optionally build the knowledge graph:
+
+```bash
+./scripts/setup-agent-tools.sh
+```
+
+Windows:
+
+```powershell
+.\scripts\setup-agent-tools.ps1
+```
+
+Graphify is optional. If the `graphify` CLI is on your PATH and `graphify-out/graph.json` exists, you may use `graphify query`, `graphify path`, or `graphify explain` for codebase questions. If Graphify is not installed, use the normal repo tools. Do not fail a task because Graphify is missing. The generated `graphify-out/` directory is gitignored.
+
+See [docs/agent-tools.md](docs/agent-tools.md).

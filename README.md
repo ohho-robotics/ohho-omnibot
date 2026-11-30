@@ -398,3 +398,15 @@ Demos and updates: [YouTube](https://www.youtube.com/@varun.vaidhiya/videos) · 
 [Apache-2.0](LICENSE) for OhhO code in this repository. The Quest app (OhhO-VR) and OhhO OS after `ohho-os` 1.1.2 are proprietary software of OHHO ROBOTICS LTD and are not part of this repository. See [NOTICE](NOTICE) and [Boundary with OhhO OS](#boundary-with-ohho-os).
 
 ⭐ **Star the repo** to follow progress.
+
+## Agent tooling
+
+After a fresh clone, install the optional ECC Cursor adapter and Graphify CLI:
+
+```bash
+./scripts/setup-agent-tools.sh
+```
+
+Windows: `.\scripts\setup-agent-tools.ps1`.
+
+See [docs/agent-tools.md](docs/agent-tools.md).

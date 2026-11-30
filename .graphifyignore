@@ -1,0 +1,61 @@
+# Dependencies and virtual environments
+node_modules/
+**/node_modules/
+.venv/
+venv/
+**/.venv/
+
+# Build and install outputs
+dist/
+build/
+install/
+log/
+**/.next/
+website/.next/
+**/__pycache__/
+*.egg-info/
+*.tsbuildinfo
+
+# ROS bags and robot assets
+*.mcap
+rosbag2_*/
+*.bag
+*.stl
+*.dae
+*.usd
+*.usda
+*.usdc
+*.usdz
+
+# Unity generated / vendored content
+**/Library/
+**/.utmp/
+**/Temp/
+**/Obj/
+**/Logs/
+**/UserSettings/
+**/MemoryCaptures/
+**/LocalPackages/
+
+# Large binaries and media
+*.mp4
+*.mov
+*.mp3
+*.wav
+*.onnx
+*.pt
+*.pth
+*.so
+*.pyd
+*.dll
+*.apk
+*.aab
+*.zip
+*.tar
+*.tar.gz
+
+# Tooling caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.sim-assets/
