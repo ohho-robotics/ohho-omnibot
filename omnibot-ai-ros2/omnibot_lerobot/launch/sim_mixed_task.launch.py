@@ -35,6 +35,7 @@ from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
 
 from omnibot_lerobot.scripted_vr_pick import isolation_failure
+from omnibot_lerobot.sim_mission_runner import NAV_TIMEOUT_S
 
 
 def _enabled(value):
@@ -327,7 +328,11 @@ def generate_launch_description():
                 default_value="pick up the cube and place it in the bin",
             ),
             DeclareLaunchArgument("pick_place_seed", default_value="588"),
-            DeclareLaunchArgument("nav_timeout_s", default_value="60.0"),
+            DeclareLaunchArgument(
+                "nav_timeout_s",
+                default_value=str(NAV_TIMEOUT_S),
+                description="Nav2 leg budget in simulation seconds (NAV_TIMEOUT_S).",
+            ),
             DeclareLaunchArgument("vla_timeout_s", default_value="45.0"),
             DeclareLaunchArgument("ready_timeout_s", default_value="240.0"),
             DeclareLaunchArgument("spawn_x", default_value="0.0"),

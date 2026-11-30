@@ -44,7 +44,11 @@ NAV_SUCCEEDED = 4
 NAV_CANCELED = 5
 NAV_ABORTED = 6
 
-NAV_TIMEOUT_S = 60.0
+# One Nav2 leg, in simulation seconds. The GPU runs in docs/evidence/ohh-588/
+# passed a 90 s budget. approach-pick still took 137-152 s wall, about 90 s
+# of sim time, so a 60 s default skips the pick and the return. 180 s is the
+# bare-launch budget. CPU CI passes nav_timeout_s:=25 on its own.
+NAV_TIMEOUT_S = 180.0
 VLA_TIMEOUT_S = 45.0
 READY_TIMEOUT_S = 240.0
 HANDBACK_ATTEMPTS = 12

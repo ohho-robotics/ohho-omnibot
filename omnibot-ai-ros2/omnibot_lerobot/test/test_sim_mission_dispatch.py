@@ -4,8 +4,10 @@
 
 from __future__ import annotations
 
+import ast
 import json
 from pathlib import Path
+import re
 import sys
 
 import pytest
@@ -22,6 +24,7 @@ from omnibot_lerobot.sim_mission_log import (  # noqa: E402
 )
 from omnibot_lerobot.sim_mission_runner import (  # noqa: E402
     DESK_XY,
+    NAV_TIMEOUT_S,
     PICK_APPROACH,
     PICK_TABLE_XY,
     MissionGraphError,
@@ -370,6 +373,89 @@ def test_log_schema_accepts_a_measured_failure_and_rejects_inventions(tmp_path):
     forged["subtasks"][2]["status"] = "skipped"
     forged["subtasks"][2]["duration_s"] = 3.0
     assert any("duration" in error for error in validate_mission_log(forged))
+
+
+def _nav_budget_token(seconds: float) -> str:
+    if seconds == int(seconds):
+        return str(int(seconds))
+    return str(seconds)
+
+
+def _launch_nav_default_uses_constant(source: str) -> bool:
+    tree = ast.parse(source)
+    imported = False
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.ImportFrom)
+            and node.module == "omnibot_lerobot.sim_mission_runner"
+            and any(alias.name == "NAV_TIMEOUT_S" for alias in node.names)
+        ):
+            imported = True
+    if not imported:
+        return False
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        if not isinstance(func, ast.Name) or func.id != "DeclareLaunchArgument":
+            continue
+        if not node.args or not isinstance(node.args[0], ast.Constant):
+            continue
+        if node.args[0].value != "nav_timeout_s":
+            continue
+        value = next(
+            (kw.value for kw in node.keywords if kw.arg == "default_value"),
+            None,
+        )
+        if (
+            isinstance(value, ast.Call)
+            and isinstance(value.func, ast.Name)
+            and value.func.id == "str"
+            and len(value.args) == 1
+            and isinstance(value.args[0], ast.Name)
+            and value.args[0].id == "NAV_TIMEOUT_S"
+        ):
+            return True
+    return False
+
+
+def _ros2_launch_blocks(section: str) -> list[str]:
+    return [
+        body
+        for body in re.findall(r"```bash\n(.*?)```", section, re.S)
+        if "sim_mixed_task.launch.py" in body
+    ]
+
+
+def test_default_nav_budget_covers_recorded_approach_legs():
+    """Bare-launch nav budget matches the runner, the launch file, and the docs."""
+    assert NAV_TIMEOUT_S >= 150.0
+    launch = (_PKG_DIR / "launch" / "sim_mixed_task.launch.py").read_text(encoding="utf-8")
+    assert _launch_nav_default_uses_constant(launch)
+    dispatch = (_PKG_DIR / "omnibot_lerobot" / "sim_mission_dispatch.py").read_text(
+        encoding="utf-8"
+    )
+    assert 'declare_parameter("nav_timeout_s", NAV_TIMEOUT_S)' in dispatch
+    graph = load_graph(example_graph_path())
+    for task in graph["subtasks"]:
+        if task["backend"] == "nav2":
+            assert "timeout_s" not in (task.get("params") or {})
+    docs = (_REPO / "docs" / "sim-mixed-task.md").read_text(encoding="utf-8")
+    sentence = (
+        f"The default nav budget is {_nav_budget_token(NAV_TIMEOUT_S)} simulation seconds."
+    )
+    assert sentence in docs
+    cpu, gpu = docs.split("## GPU", 1)
+    cpu_launches = _ros2_launch_blocks(cpu)
+    assert cpu_launches
+    assert any("nav_timeout_s:=25" in block for block in cpu_launches)
+    gpu_launches = _ros2_launch_blocks(gpu)
+    assert gpu_launches
+    assert all("nav_timeout_s:=" not in block for block in gpu_launches)
+    sim = (_PKG_DIR / "test" / "test_sim_mission_sim.py").read_text(encoding="utf-8")
+    assert "nav_timeout_s:=25" in sim
+    workflow = (_REPO / ".github" / "workflows" / "sim-mission.yml").read_text(encoding="utf-8")
+    assert "test_sim_mission_sim.py" in workflow
 
 
 def test_launch_is_sim_only_and_keeps_the_safety_path():

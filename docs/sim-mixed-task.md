@@ -70,7 +70,11 @@ python3 -m pytest omnibot-ai-ros2/omnibot_lerobot/test/test_sim_mission_dispatch
 python3 -m pytest omnibot-ai-ros2/omnibot_lerobot/test/test_sim_mission_sim.py -q -s
 ```
 
-The sim test launches:
+The default nav budget is 180 simulation seconds. That value is
+`NAV_TIMEOUT_S` in `sim_mission_runner.py`. The launch argument
+`nav_timeout_s` and the dispatcher parameter both take it. The example graph
+leaves every nav leg on that budget. The sim test launches with a 25 s budget
+so the plumbing check stays inside the CI job:
 
 ```bash
 ros2 launch omnibot_lerobot sim_mixed_task.launch.py \
@@ -130,14 +134,19 @@ docker run --name ohh588-run1 --gpus all --user root \
     export PYTHONPATH="/opt/ohh588/py:${OMNIBOT_AI_ENGINES}${PYTHONPATH:+:$PYTHONPATH}"
     ros2 launch omnibot_lerobot sim_mixed_task.launch.py \
       run_mission:=true model_type:=smolvla checkpoint:=lerobot/smolvla_base \
-      device:=cuda nav_timeout_s:=90 vla_timeout_s:=45 ready_timeout_s:=2400 \
+      device:=cuda vla_timeout_s:=45 ready_timeout_s:=2400 \
       pick_place_seed:=588 use_sim_time:=true gui:=false \
       output_dir:=/tmp/ohh588-out'
 ```
 
 `ready_timeout_s:=2400` is wall time so SmolVLA can load before the pick.
-`nav_timeout_s:=90` is simulation time. The log records those budgets and the
-torch, LeRobot, and GPU strings published on `/policy/runtime`.
+`vla_timeout_s:=45` is the launch default. This command uses the default nav
+budget of 180 simulation seconds. The checked-in logs record the budgets those
+runs passed: nav 90, vla 45, ready 2400. Approach-pick finished in 137.2 s,
+139.275 s, and 152.43 s of wall time, about 90 simulation seconds, inside that
+90 s budget. Launching on the 180 s default covers those legs. The log records
+the budget in effect and the torch, LeRobot, and GPU strings published on
+`/policy/runtime`.
 
 ## Results
 
