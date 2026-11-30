@@ -5,8 +5,10 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 from pathlib import Path
 import sys
+import threading
 
 import pytest
 
@@ -16,6 +18,7 @@ if str(_PKG_DIR) not in sys.path:
     sys.path.insert(0, str(_PKG_DIR))
 
 from omnibot_lerobot.vla_gazebo_eval import (  # noqa: E402
+    VlaGazeboEval,
     cube_in_bin,
     git_sha,
     latency_stats,
@@ -231,3 +234,260 @@ def test_launch_file_is_sim_only():
     assert 'default_value="false"' in text
     assert "Start the eval driver. Default false leaves the policy disabled." in text
     assert '"default_mode": "teleop"' in text
+
+
+class _Msg:
+    def __init__(self) -> None:
+        self.data = None
+
+
+class _Vec:
+    def __init__(self) -> None:
+        self.x = 0.0
+        self.y = 0.0
+        self.z = 0.0
+
+
+class _Twist:
+    def __init__(self) -> None:
+        self.linear = _Vec()
+        self.angular = _Vec()
+
+
+class _Log:
+    def error(self, *_args, **_kwargs) -> None:
+        return None
+
+    def info(self, *_args, **_kwargs) -> None:
+        return None
+
+
+class _Pub:
+    def __init__(self, node, topic: str, log: list) -> None:
+        self._node = node
+        self._topic = topic
+        self._log = log
+
+    def publish(self, msg) -> None:
+        if self._topic == "/cmd_vel/vla":
+            data = (msg.linear.x, msg.linear.y, msg.angular.z)
+        else:
+            data = msg.data
+        self._log.append((self._topic, data))
+        if self._topic == "/control_mode":
+            self._node._control_mode = str(data).strip().lower()
+        elif self._topic == "/policy/enable":
+            self._node._enable_state = bool(data)
+        elif self._topic == "/arm/cmd_mode":
+            self._node._arm_mode = str(data).strip().lower()
+
+
+def _stop_indexes(published: list) -> tuple[int, int, int, int]:
+    """Indexes of the stop burst after the last policy enable."""
+    last_on = max(
+        index
+        for index, (topic, data) in enumerate(published)
+        if topic == "/policy/enable" and data is True
+    )
+    tail = published[last_on + 1 :]
+
+    def find(topic: str, data, start: int) -> int:
+        for index in range(start, len(tail)):
+            if tail[index] == (topic, data):
+                return index
+        raise AssertionError(tail)
+
+    teleop = find("/control_mode", "teleop", 0)
+    disabled = find("/policy/enable", False, teleop)
+    zero = find("/cmd_vel/vla", (0.0, 0.0, 0.0), disabled)
+    arm = find("/arm/cmd_mode", "policy", zero)
+    return teleop, disabled, zero, arm
+
+
+def _eval_node(tmp_path, monkeypatch):
+    monkeypatch.delenv("OHHO_ARM_HARDWARE", raising=False)
+    monkeypatch.setattr(
+        "omnibot_lerobot.vla_gazebo_eval.isolation_failure",
+        lambda: None,
+    )
+    node = VlaGazeboEval.__new__(VlaGazeboEval)
+    node._output_dir = tmp_path
+    node._task = "pick up the cube and place it in the bin"
+    node._model_type = "smolvla"
+    node._checkpoint = "lerobot/smolvla_base"
+    node._device = "cpu"
+    node._trials = 1
+    node._seed_start = 446
+    node._trial_timeout_s = 45.0
+    node._ready_timeout_s = 1.0
+    node._world = "apartment"
+    node._plumbing = False
+    node._spawn = (0.20, 1.6575, 0.05, -1.5707963267948966)
+    node._sim_session = True
+    node._lock = threading.Lock()
+    node._runtime = None
+    node._control_mode = ""
+    node._arm_mode = "policy"
+    node._enable_state = None
+    node._policy_engaged = False
+    node._arm_mode_restore = "policy"
+    node._stop_interrupted = False
+    node._abort_logged = False
+    node._guard_counts = {"black_frame": 0, "stale_inference": 0}
+    node._inference_errors = 0
+    node._samples_ms = []
+    node._diagnostics = {}
+    node._policy_commands_seen = 0
+    node._policy_commands_forwarded = 0
+    node._last_policy_positions = None
+    node._max_joint_delta = None
+    node._guard_violated = False
+    node._images = {}
+    published = []
+    node._string = _Msg
+    node._bool = _Msg
+    node._twist = _Twist
+    node._control_pub = _Pub(node, "/control_mode", published)
+    node._enable_pub = _Pub(node, "/policy/enable", published)
+    node._arm_mode_pub = _Pub(node, "/arm/cmd_mode", published)
+    node._task_pub = _Pub(node, "/policy/task", published)
+    node._base_pub = _Pub(node, "/cmd_vel/vla", published)
+    node.get_logger = lambda: _Log()
+    node._publish_for = lambda _seconds, callback: callback()
+    node._wait_until = lambda _timeout, ready: bool(ready())
+    node._spin_sleep = lambda _seconds: None
+    runtime = {
+        "loaded": True,
+        "dummy": False,
+        "max_joint_delta_rad": 0.15,
+        "model_type": "smolvla",
+        "checkpoint": "lerobot/smolvla_base",
+        "device": "cpu",
+        "gpu_name": None,
+        "torch_version": None,
+        "lerobot_version": None,
+        "image_keys": [],
+    }
+
+    def wait_runtime():
+        node._runtime = runtime
+        return runtime
+
+    node._wait_runtime = wait_runtime
+    node._wait_scene = lambda _runtime: None
+    node._move_scene = lambda _seed: ""
+    node._read_poses = lambda: ((0.0, 0.0, 0.0), (0.40, 1.10, 0.73), "")
+    node._published = published
+    return node
+
+
+def _log(tmp_path):
+    return json.loads((tmp_path / "vla_gazebo_eval.json").read_text(encoding="utf-8"))
+
+
+def test_sim_session_defaults_off_and_launch_opts_in():
+    source = (_PKG_DIR / "omnibot_lerobot" / "vla_gazebo_eval.py").read_text(encoding="utf-8")
+    launch = (_PKG_DIR / "launch" / "vla_gazebo_eval.launch.py").read_text(encoding="utf-8")
+    assert 'declare_parameter("sim_session", False)' in source
+    assert '"sim_session": True' in launch
+    assert "robot.launch.py" not in launch
+    assert "sim.launch.py" in launch
+
+
+def test_trial_exception_returns_to_teleop(tmp_path, monkeypatch):
+    node = _eval_node(tmp_path, monkeypatch)
+
+    def boom(_cube, _bin_pose):
+        raise RuntimeError("cube_in_bin failed")
+
+    monkeypatch.setattr("omnibot_lerobot.vla_gazebo_eval.cube_in_bin", boom)
+    assert node.run_eval() == 2
+    _stop_indexes(node._published)
+    document = _log(tmp_path)
+    assert validate_eval_log(document) == []
+    assert document["run_status"] == "not_run"
+    assert document["final_control_mode"] == "teleop"
+    assert document["final_policy_enabled"] is False
+    assert "RuntimeError" in document["notes"]
+    assert "cube_in_bin failed" in document["notes"]
+
+
+def test_keyboard_interrupt_returns_to_teleop_and_reraises(tmp_path, monkeypatch):
+    node = _eval_node(tmp_path, monkeypatch)
+
+    def boom(_cube, _bin_pose):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("omnibot_lerobot.vla_gazebo_eval.cube_in_bin", boom)
+    with pytest.raises(KeyboardInterrupt):
+        node.run_eval()
+    _stop_indexes(node._published)
+    document = _log(tmp_path)
+    assert validate_eval_log(document) == []
+    assert document["run_status"] == "not_run"
+    assert document["final_control_mode"] == "teleop"
+    assert document["final_policy_enabled"] is False
+    assert "KeyboardInterrupt" in document["notes"]
+
+
+def test_timeout_returns_to_teleop(tmp_path, monkeypatch):
+    node = _eval_node(tmp_path, monkeypatch)
+    node._trial_timeout_s = 0.0
+    assert node.run_eval() == 0
+    _stop_indexes(node._published)
+    document = _log(tmp_path)
+    assert validate_eval_log(document) == []
+    assert document["run_status"] == "ran"
+    assert document["final_control_mode"] == "teleop"
+    assert document["final_policy_enabled"] is False
+    assert document["trials_detail"][0]["outcome"] == "timeout"
+
+
+def test_return_to_teleop_failure_is_logged(tmp_path, monkeypatch):
+    node = _eval_node(tmp_path, monkeypatch)
+
+    def trial(_index, _seed):
+        node._enable_policy()
+        node._control_mode = "vla"
+        node._enable_state = True
+        raise RuntimeError("make_trial_row failed")
+
+    def boom():
+        raise RuntimeError("mux down")
+
+    node._run_trial = trial
+    node._return_to_teleop = boom
+    assert node.run_eval() == 2
+    document = _log(tmp_path)
+    assert validate_eval_log(document) == []
+    assert document["run_status"] == "not_run"
+    assert "make_trial_row failed" in document["notes"]
+    assert "return to teleop failed" in document["notes"]
+    assert "mux down" in document["notes"]
+    assert document["final_control_mode"] == "vla"
+    assert document["final_policy_enabled"] is True
+
+
+def test_not_run_log_keeps_reported_final_state():
+    document = make_eval_document(
+        task="pick up the cube and place it in the bin",
+        model_type="smolvla",
+        checkpoint="lerobot/smolvla_base",
+        device="cpu",
+        gpu_name=None,
+        torch_version=None,
+        lerobot_version=None,
+        world="apartment",
+        seeds=[446],
+        run_status="not_run",
+        notes="",
+        not_run_reason="RuntimeError: cube_in_bin failed",
+        final_control_mode="teleop",
+        final_policy_enabled=False,
+        git_sha_value="abc",
+        timestamp_utc="2026-11-30T00:00:00Z",
+    )
+    assert validate_eval_log(document) == []
+    assert document["final_control_mode"] == "teleop"
+    assert document["final_policy_enabled"] is False
+    assert document["successes"] is None

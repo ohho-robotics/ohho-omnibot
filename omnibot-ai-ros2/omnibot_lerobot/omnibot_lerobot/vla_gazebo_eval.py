@@ -9,7 +9,8 @@ PolicyGuard, the muxes, or e-stop. It does not start a hardware launch.
 The process refuses to run unless ``ROS_LOCALHOST_ONLY=1`` and
 ``ROS_DOMAIN_ID`` is a canonical integer from 0 to 232 other than 30, and
 unless ``/clock`` shows a Gazebo session. Policy enable stays off until the
-scene is ready. When the trials finish, control goes back to teleop.
+scene is ready, and only when ``sim_session`` is true. Control returns to
+teleop when the trials finish and on any exit after the policy was enabled.
 """
 
 from __future__ import annotations
@@ -45,6 +46,7 @@ try:
     from rclpy.node import Node
     from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
     from diagnostic_msgs.msg import DiagnosticArray
+    from geometry_msgs.msg import Twist
     from sensor_msgs.msg import Image, JointState
     from std_msgs.msg import Bool, Float64, String
 except ImportError:  # unit tests and hosts without ROS
@@ -52,6 +54,17 @@ except ImportError:  # unit tests and hosts without ROS
     Node = object
     DiagnosticArray = Image = JointState = Bool = Float64 = String = object
     DurabilityPolicy = HistoryPolicy = QoSProfile = ReliabilityPolicy = None
+
+    class _Vec:
+        def __init__(self) -> None:
+            self.x = 0.0
+            self.y = 0.0
+            self.z = 0.0
+
+    class Twist:
+        def __init__(self) -> None:
+            self.linear = _Vec()
+            self.angular = _Vec()
 
 
 _PICK_PLACE = None
@@ -498,8 +511,8 @@ def make_eval_document(
             if run_status != "ran" or max_observed_joint_delta_rad is None
             else round(float(max_observed_joint_delta_rad), 6)
         ),
-        "final_control_mode": final_control_mode if run_status == "ran" else "",
-        "final_policy_enabled": final_policy_enabled if run_status == "ran" else None,
+        "final_control_mode": final_control_mode,
+        "final_policy_enabled": final_policy_enabled,
     }
 
 
@@ -643,6 +656,8 @@ def write_not_run_file(directory: Path | str, reason: str, **kwargs: Any) -> tup
         plumbing=bool(kwargs.get("plumbing", False)),
         git_sha_value=kwargs.get("git_sha_value"),
         timestamp_utc=kwargs.get("timestamp_utc"),
+        final_control_mode=str(kwargs.get("final_control_mode", "")),
+        final_policy_enabled=kwargs.get("final_policy_enabled", None),
     )
     return write_eval_logs(directory, document)
 
@@ -652,7 +667,7 @@ class VlaGazeboEval(Node):
 
     def __init__(self) -> None:
         super().__init__("vla_gazebo_eval")
-        self.declare_parameter("sim_session", True)
+        self.declare_parameter("sim_session", False)
         self.declare_parameter("output_dir", "/tmp/omnibot-vla-gazebo-eval")
         self.declare_parameter("task", DEFAULT_TASK)
         self.declare_parameter("model_type", "smolvla")
@@ -704,6 +719,10 @@ class VlaGazeboEval(Node):
         self._control_mode = ""
         self._arm_mode = ""
         self._enable_state: bool | None = None
+        self._policy_engaged = False
+        self._arm_mode_restore = "policy"
+        self._stop_interrupted = False
+        self._abort_logged = False
 
         latched = QoSProfile(
             depth=1,
@@ -716,12 +735,14 @@ class VlaGazeboEval(Node):
             history=HistoryPolicy.KEEP_LAST,
             durability=DurabilityPolicy.VOLATILE,
         )
-        self._bool = Bool
-        self._string = String
         self._task_pub = self.create_publisher(String, "/policy/task", 10)
         self._enable_pub = self.create_publisher(Bool, "/policy/enable", 10)
         self._arm_mode_pub = self.create_publisher(String, "/arm/cmd_mode", 10)
         self._control_pub = self.create_publisher(String, "/control_mode", 10)
+        self._base_pub = self.create_publisher(Twist, "/cmd_vel/vla", 10)
+        self._bool = Bool
+        self._string = String
+        self._twist = Twist
         self.create_subscription(String, "/policy/runtime", self._on_runtime, latched)
         self.create_subscription(String, "/policy/guard_event", self._on_guard, 10)
         self.create_subscription(Float64, "/policy/inference_ms", self._on_inference_ms, 10)
@@ -744,12 +765,64 @@ class VlaGazeboEval(Node):
             self.create_subscription(Clock, "/clock", self._on_clock, best_effort)
 
     def run_eval(self) -> int:
+        self._stop_interrupted = False
+        self._abort_logged = False
         try:
-            return self._run_eval()
+            code = self._run_eval()
+        except KeyboardInterrupt:
+            if not self._abort_logged:
+                self._abort_after_stop("KeyboardInterrupt")
+            raise
         except Exception as exc:
             self.get_logger().error(f"eval failed: {exc}")
-            self._write_not_run(f"{type(exc).__name__}: {exc}")
+            self._abort_after_stop(f"{type(exc).__name__}: {exc}")
+            if self._stop_interrupted:
+                raise KeyboardInterrupt
             return 2
+        if self._stop_interrupted:
+            raise KeyboardInterrupt
+        return code
+
+    def _runtime_map(self) -> Mapping[str, Any] | None:
+        runtime = self._runtime
+        if isinstance(runtime, dict):
+            return runtime
+        return None
+
+    def _abort_after_stop(self, reason: str) -> None:
+        """Return control to teleop, then write the not-run log."""
+        note = self._stop_policy(force=False)
+        if note:
+            reason = f"{reason}; {note}"
+        self._write_not_run(reason, runtime=self._runtime_map())
+        self._abort_logged = True
+
+    def _stop_policy(self, force: bool = False) -> str:
+        """Publish the headset Stop sequence once the policy has been enabled.
+
+        Returns a note when the stop itself fails or the mux does not confirm
+        teleop with inference disabled. KeyboardInterrupt is recorded and
+        re-raised by ``run_eval`` after the log is written.
+        """
+        if not force and not self._policy_engaged:
+            return ""
+        note = ""
+        try:
+            self._return_to_teleop()
+        except KeyboardInterrupt:
+            self._stop_interrupted = True
+            note = "return to teleop failed: KeyboardInterrupt"
+        except Exception as exc:
+            note = f"return to teleop failed: {type(exc).__name__}: {exc}"
+        self._policy_engaged = False
+        if self._control_mode != "teleop" or self._enable_state is not False:
+            actual = (
+                "return to teleop left "
+                f"control={self._control_mode or 'unknown'!r} "
+                f"policy_enabled={self._enable_state!r}"
+            )
+            note = f"{note}; {actual}" if note else actual
+        return note
 
     def _run_eval(self) -> int:
         if os.environ.get("OHHO_ARM_HARDWARE"):
@@ -790,13 +863,19 @@ class VlaGazeboEval(Node):
             self._write_not_run(scene_error, runtime=runtime)
             return 2
 
+        if self._arm_mode in ("policy", "rl_arm"):
+            self._arm_mode_restore = self._arm_mode
+        else:
+            self._arm_mode_restore = "policy"
         self._hold_teleop()
         seeds = seeds_from_start(self._seed_start, self._trials)
         rows = []
         for index, seed in enumerate(seeds, start=1):
             self.get_logger().info(f"trial {index} seed {seed}")
             rows.append(self._run_trial(index, seed))
-        final_mode, final_enable = self._return_to_teleop()
+        cleanup_note = self._stop_policy(force=True)
+        final_mode = self._control_mode
+        final_enable = self._enable_state
         samples, black, stale, errors = self._snapshot_counts()
         diagnostics = dict(self._diagnostics)
         frames = self._frames_ready(runtime)
@@ -816,6 +895,8 @@ class VlaGazeboEval(Node):
         )
         if not samples:
             notes += " No /policy/inference_ms samples were published."
+        if cleanup_note:
+            notes += " " + cleanup_note
         document = make_eval_document(
             task=self._task,
             model_type=str(runtime.get("model_type") or self._model_type),
@@ -866,6 +947,8 @@ class VlaGazeboEval(Node):
                 world=self._world,
                 seeds=seeds,
                 plumbing=self._plumbing or str(self._model_type).startswith("reference_"),
+                final_control_mode=self._control_mode,
+                final_policy_enabled=self._enable_state,
             )
         except Exception as exc:
             self.get_logger().error(f"could not write not-run log: {exc}")
@@ -944,6 +1027,7 @@ class VlaGazeboEval(Node):
 
     def _enable_policy(self) -> None:
         """Headset Start order: task, enable, arm mode policy, control mode vla."""
+        self._policy_engaged = True
 
         def publish() -> None:
             task = self._string()
@@ -966,7 +1050,11 @@ class VlaGazeboEval(Node):
         )
 
     def _return_to_teleop(self) -> tuple[str, bool | None]:
-        """Headset Stop order: control mode teleop, then disable inference."""
+        """Headset Stop: teleop, disable, zero base, restore the arm mode.
+
+        A zero joint target is not published. That would move the arm and
+        would change the 0.15 rad guard record. Teleop stops the arm stream.
+        """
 
         def publish() -> None:
             mode = self._string()
@@ -975,10 +1063,32 @@ class VlaGazeboEval(Node):
             enabled.data = False
             self._control_pub.publish(mode)
             self._enable_pub.publish(enabled)
+            self._publish_zero_base()
+            arm = self._string()
+            arm.data = self._arm_mode_restore
+            self._arm_mode_pub.publish(arm)
 
         self._publish_for(0.6, publish)
-        self._wait_until(3.0, lambda: self._control_mode == "teleop" and self._enable_state is False)
+        self._wait_until(
+            3.0,
+            lambda: self._control_mode == "teleop" and self._enable_state is False,
+        )
         return self._control_mode, self._enable_state
+
+    def _publish_zero_base(self) -> None:
+        msg = self._twist()
+        msg.linear.x = 0.0
+        msg.linear.y = 0.0
+        msg.angular.z = 0.0
+        self._base_pub.publish(msg)
+
+    def _hold_after_trial(self) -> None:
+        try:
+            self._hold_teleop()
+        except KeyboardInterrupt:
+            raise
+        except Exception as exc:
+            self.get_logger().error(f"hold teleop failed: {exc}")
 
     def _run_trial(self, trial: int, seed: int) -> dict[str, Any]:
         self._hold_teleop()
@@ -991,62 +1101,64 @@ class VlaGazeboEval(Node):
             black_before = self._guard_counts["black_frame"]
             stale_before = self._guard_counts["stale_inference"]
             sample_before = len(self._samples_ms)
-        self._enable_policy()
-        started = time.monotonic()
-        deadline = time.monotonic() + self._trial_timeout_s
-        cube = None
-        bin_pose = None
-        next_pose = 0.0
-        outcome = "timeout"
-        success = False
-        detail = "timeout before the cube was in the bin"
-        while time.monotonic() < deadline:
-            now = time.monotonic()
-            if now >= next_pose:
-                cube, bin_pose, read_error = self._read_poses()
-                next_pose = now + 1.0
-                if read_error and cube is None:
-                    detail = read_error
-            if cube is not None and bin_pose is not None and cube_in_bin(cube, bin_pose):
-                success = True
-                outcome = "success"
-                detail = "cube in bin"
-                break
-            self._spin_sleep(0.1)
-        else:
-            cube, bin_pose, read_error = self._read_poses()
-            if cube is None or bin_pose is None:
-                outcome = "pose_unread"
-                success = False
-                detail = read_error or "Gazebo pose topic did not include the cube and the bin"
-            elif cube_in_bin(cube, bin_pose):
-                success = True
-                outcome = "success"
-                detail = "cube in bin"
+        try:
+            self._enable_policy()
+            started = time.monotonic()
+            deadline = time.monotonic() + self._trial_timeout_s
+            cube = None
+            bin_pose = None
+            next_pose = 0.0
+            outcome = "timeout"
+            success = False
+            detail = "timeout before the cube was in the bin"
+            while time.monotonic() < deadline:
+                now = time.monotonic()
+                if now >= next_pose:
+                    cube, bin_pose, read_error = self._read_poses()
+                    next_pose = now + 1.0
+                    if read_error and cube is None:
+                        detail = read_error
+                if cube is not None and bin_pose is not None and cube_in_bin(cube, bin_pose):
+                    success = True
+                    outcome = "success"
+                    detail = "cube in bin"
+                    break
+                self._spin_sleep(0.1)
             else:
-                outcome = "timeout"
-                success = False
-                detail = "timeout before the cube was in the bin"
-        if pose_error:
-            detail = f"{detail}; {pose_error}"
-        self._hold_teleop()
-        with self._lock:
-            black = self._guard_counts["black_frame"] - black_before
-            stale = self._guard_counts["stale_inference"] - stale_before
-            samples = list(self._samples_ms[sample_before:])
-        return make_trial_row(
-            trial,
-            seed,
-            success,
-            outcome,
-            time.monotonic() - started,
-            black,
-            stale,
-            samples,
-            detail,
-            cube,
-            bin_pose,
-        )
+                cube, bin_pose, read_error = self._read_poses()
+                if cube is None or bin_pose is None:
+                    outcome = "pose_unread"
+                    success = False
+                    detail = read_error or "Gazebo pose topic did not include the cube and the bin"
+                elif cube_in_bin(cube, bin_pose):
+                    success = True
+                    outcome = "success"
+                    detail = "cube in bin"
+                else:
+                    outcome = "timeout"
+                    success = False
+                    detail = "timeout before the cube was in the bin"
+            if pose_error:
+                detail = f"{detail}; {pose_error}"
+            with self._lock:
+                black = self._guard_counts["black_frame"] - black_before
+                stale = self._guard_counts["stale_inference"] - stale_before
+                samples = list(self._samples_ms[sample_before:])
+            return make_trial_row(
+                trial,
+                seed,
+                success,
+                outcome,
+                time.monotonic() - started,
+                black,
+                stale,
+                samples,
+                detail,
+                cube,
+                bin_pose,
+            )
+        finally:
+            self._hold_after_trial()
 
     def _move_scene(self, seed: int) -> str:
         try:
