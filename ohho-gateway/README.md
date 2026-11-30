@@ -11,7 +11,7 @@ ohho-gateway --help
 
 On first start the process writes a self-signed certificate under `~/.ohho/gateway/`. On every start it prints:
 
-- a pairing code, when the token is a generated or remembered pairing code (not when `OHHO_GATEWAY_TOKEN` or `--token-file` supplied the token)
+- a pairing code, when the token is a generated or remembered pairing code (not when `OHHO_GATEWAY_TOKEN` or `--token-file` supplied the token). A generated pairing code expires after 10 minutes; a later start issues a new one, and an expired code is rejected
 - the certificate SHA-256 fingerprint (Unity pin)
 - the SPKI pin `sha256/...` (Android OkHttp)
 

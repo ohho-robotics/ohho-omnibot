@@ -10,11 +10,12 @@ import ipaddress
 import os
 import sys
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 from aiohttp import web
 
-from ohho_gateway.auth import resolve_token
+from ohho_gateway.auth import parse_expiry, resolve_token
 from ohho_gateway.errors import ConfigError
 from ohho_gateway.server import create_app
 from ohho_gateway.tls import TlsMaterial, ensure_certificate, server_ssl_context
@@ -44,6 +45,7 @@ def _load_ohho_ports():
 _PORTS = _load_ohho_ports()
 
 ENV_TOKEN = "OHHO_GATEWAY_TOKEN"
+ENV_TOKEN_EXPIRES = "OHHO_GATEWAY_TOKEN_EXPIRES_AT"
 DEFAULT_BIND = "0.0.0.0"
 DEFAULT_PORT = _PORTS.GATEWAY
 DEFAULT_PLAIN_HOST = "127.0.0.1"
@@ -70,6 +72,7 @@ class Prepared:
     settings: Settings
     token: str
     source: str
+    expires_at: datetime | None
     material: TlsMaterial
     banner: str
 
@@ -174,16 +177,23 @@ def prepare(argv: list[str] | None = None, *, env: dict[str, str] | None = None)
     assert_plain_bind(settings.plain_host, settings.tls_only)
     material = ensure_certificate(settings.state_dir)
     source_env = env if env is not None else os.environ
-    token, source = resolve_token(
+    token, source, expires_at = resolve_token(
         env_token=source_env.get(ENV_TOKEN),
         token_file=settings.token_file,
         pairing_file=settings.state_dir / "pairing-code",
     )
+    override = source_env.get(ENV_TOKEN_EXPIRES, "").strip()
+    if override:
+        try:
+            expires_at = parse_expiry(override)
+        except ValueError as exc:
+            raise ConfigError(f"{ENV_TOKEN_EXPIRES} is not a timestamp") from exc
     banner = operator_banner(source=source, token=token, material=material)
     return Prepared(
         settings=settings,
         token=token,
         source=source,
+        expires_at=expires_at,
         material=material,
         banner=banner,
     )
@@ -206,6 +216,7 @@ async def open_sites(prepared: Prepared) -> Listening:
         video_url=settings.video_url,
         foxglove_url=settings.foxglove_url,
         webrtc_url=settings.webrtc_url,
+        token_expires_at=prepared.expires_at,
     )
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()

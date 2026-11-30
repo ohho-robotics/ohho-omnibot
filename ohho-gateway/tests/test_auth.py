@@ -1,13 +1,16 @@
 # Copyright 2026 OhhO Robotics
 # SPDX-License-Identifier: Apache-2.0
 
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 
 from ohho_gateway.auth import (
     bearer_token,
+    format_expiry,
     generate_pairing_code,
+    pairing_expiry_path,
     presented_token,
     resolve_token,
     tokens_equal,
@@ -50,22 +53,25 @@ def test_resolve_token_prefers_env_then_file_then_pairing(tmp_path: Path):
     explicit = tmp_path / "explicit"
     explicit.write_text(TOKEN + "\n", encoding="utf-8")
     env_token = "env-token-value-0123456789"
-    resolved, source = resolve_token(
+    resolved, source, expires = resolve_token(
         env_token=env_token,
         token_file=explicit,
         pairing_file=pairing,
     )
-    assert (resolved, source) == (env_token, "env")
+    assert (resolved, source, expires) == (env_token, "env", None)
 
-    resolved, source = resolve_token(env_token=None, token_file=explicit, pairing_file=pairing)
-    assert (resolved, source) == (TOKEN, "file")
+    resolved, source, expires = resolve_token(env_token=None, token_file=explicit, pairing_file=pairing)
+    assert (resolved, source, expires) == (TOKEN, "file", None)
 
-    resolved, source = resolve_token(env_token="", token_file=None, pairing_file=pairing)
+    resolved, source, expires = resolve_token(env_token="", token_file=None, pairing_file=pairing)
     assert source == "generated"
     assert len(resolved) >= 16
-    again, again_source = resolve_token(env_token=None, token_file=None, pairing_file=pairing)
+    assert expires is not None
+    assert expires > datetime.now(timezone.utc)
+    again, again_source, again_expires = resolve_token(env_token=None, token_file=None, pairing_file=pairing)
     assert again_source == "pairing"
     assert again == resolved
+    assert again_expires == expires
     if __import__("sys").platform != "win32":
         assert pairing.stat().st_mode & 0o777 == 0o600
 
@@ -73,6 +79,18 @@ def test_resolve_token_prefers_env_then_file_then_pairing(tmp_path: Path):
 def test_generate_pairing_code_has_no_whitespace():
     code = generate_pairing_code()
     validate_configured_token(code)
+
+
+def test_expired_pairing_code_is_replaced(tmp_path: Path):
+    pairing = tmp_path / "pairing-code"
+    pairing.write_text(TOKEN + "\n", encoding="utf-8")
+    past = datetime.now(timezone.utc) - timedelta(seconds=5)
+    pairing_expiry_path(pairing).write_text(format_expiry(past) + "\n", encoding="utf-8")
+    resolved, source, expires = resolve_token(env_token=None, token_file=None, pairing_file=pairing)
+    assert source == "generated"
+    assert resolved != TOKEN
+    assert expires is not None
+    assert expires > datetime.now(timezone.utc)
 
 
 def test_missing_token_file_is_an_error(tmp_path: Path):
