@@ -27,6 +27,24 @@ except ImportError:
     TRANSFORMERS_AVAILABLE = False
 
 
+# openvla/openvla-7b stores action statistics for many datasets. Its
+# predict_action refuses to un-normalize until the caller names one.
+# The model card uses Bridge V2 for this checkpoint.
+OPENVLA_UNNORM_KEY = "bridge_orig"
+
+
+def predict_action_kwargs() -> dict:
+    """Keyword arguments required by the released OpenVLA checkpoint."""
+    return {"unnorm_key": OPENVLA_UNNORM_KEY, "do_sample": False}
+
+
+def action_vector(action) -> np.ndarray:
+    """Flatten a tensor or the ndarray predict_action returns."""
+    if hasattr(action, "detach"):
+        action = action.detach().float().cpu().numpy()
+    return np.asarray(action, dtype=np.float32).reshape(-1)
+
+
 def _select_attn() -> str:
     """Select the best available attention implementation."""
     try:
@@ -161,9 +179,11 @@ class OpenVLAAdapter(PolicyAdapter):
             self._device, dtype=torch.bfloat16
         )
         with torch.no_grad():
-            action_tokens = self._model.predict_action(**inputs)
+            action_tokens = self._model.predict_action(
+                **inputs, **predict_action_kwargs()
+            )
 
-        raw = action_tokens.cpu().float().numpy().flatten()
+        raw = action_vector(action_tokens)
         result = np.zeros(9, dtype=np.float32)
         result[: min(7, len(raw))] = raw[:7]
         return result
