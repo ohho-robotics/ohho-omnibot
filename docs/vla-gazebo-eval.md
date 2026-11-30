@@ -71,7 +71,10 @@ OpenVLA is the same launch with `model_type:=openvla`,
 `checkpoint:=openvla/openvla-7b`, and `openvla_4bit:=true` so a 16 GB GPU
 can hold the weights. If 4-bit cannot load, run once with
 `openvla_4bit:=false` (bf16). If that also fails, keep the not-run log and
-the error text. Do not change the scorer or the guard.
+the error text. Do not change the scorer or the guard. The adapter calls
+`predict_action` with `unnorm_key` `bridge_orig` and `do_sample` false,
+the dataset key on that checkpoint's model card. Without a key the model
+raises and the driver counts inference errors instead of an action.
 
 Without `run_eval:=true` the scene stays in teleop. A second terminal can
 run `ros2 run omnibot_lerobot vla_gazebo_eval` with the same domain and
@@ -116,3 +119,27 @@ Generated from `docs/evidence/ohh-446/`. Latency is mean / p50 / p95
 milliseconds from `policy_node` `/policy/inference_ms`. A `not_run` row
 means that model was not scored. The JSON notes contain the reason, and
 success counts stay empty.
+
+These rows are the GPU runs in Gazebo Harmonic, world `apartment`, seeds
+446 through 455, task "pick up the cube and place it in the bin". Both
+checkpoints are the public base weights, used zero-shot.
+`claims_task_success` is false on both logs.
+
+| Model | Checkpoint | Device | Trials | Successes | Success rate | Latency mean / p50 / p95 (ms) | Guard trips | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| smolvla | lerobot/smolvla_base | cuda (NVIDIA GeForce RTX 5060 Ti) | 10 | 0 | 0.000 | 17.203 / 3.15 / 8.054 | 33 | ran |
+| openvla | openvla/openvla-7b | cuda (NVIDIA GeForce RTX 5060 Ti) | 10 | 0 | 0.000 | 348.201 / 333.797 / 451.767 | 768 | ran |
+
+SmolVLA loaded on CUDA. The mux forwarded 899 of 900 policy arm commands.
+33 of 933 inferences were later than the unchanged 100 ms stale limit.
+The cube never entered the bin: 0 of 10. `guard_active` is true and the
+largest observed joint step was 0.15 rad.
+
+OpenVLA loaded in 4-bit on the same RTX 5060 Ti. All 768 inferences
+finished without an error, and every one was slower than that 100 ms
+limit (p50 333.797 ms), so PolicyGuard dropped each tick and forwarded no
+arm command. `max_observed_joint_delta_rad` is null because no command was
+published. The cube never entered the bin: 0 of 10. The joint-delta limit
+stayed 0.15 rad. Both runs returned control to teleop and disabled
+inference. The guard, the muxes, and the cube-in-bin scorer were not
+changed to produce these numbers.
