@@ -74,10 +74,13 @@ jobs:
         run: |
           set -eo pipefail
           bash tests/vr_contract/run_vr_contract.sh vr-contract-out
+      # Quota exhaustion must not fail a run; short retention keeps storage down.
       - name: Upload logs and MCAP
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: vr-contract-logs
           path: vr-contract-out/
           if-no-files-found: warn
+          retention-days: 3

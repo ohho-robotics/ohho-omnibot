@@ -192,8 +192,10 @@ jobs:
           digest="${{ steps.build.outputs.digest }}"
           touch "/tmp/digests/${digest#sha256:}"
 
+      # Quota exhaustion must not fail a non-push run; digests stay required on push for the manifest job.
       - name: Upload digest
         uses: actions/upload-artifact@v4
+        continue-on-error: ${{ github.event_name != 'push' }}
         with:
           name: digest-${{ matrix.arch }}
           path: /tmp/digests/*
