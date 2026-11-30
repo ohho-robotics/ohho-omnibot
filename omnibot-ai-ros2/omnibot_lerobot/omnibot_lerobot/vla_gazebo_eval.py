@@ -984,7 +984,10 @@ class VlaGazeboEval(Node):
         self._hold_teleop()
         pose_error = self._move_scene(seed)
         self._spin_sleep(0.3)
+        # The guard resets its baseline when inference is enabled. Do not
+        # compare the first command of this trial with the previous trial.
         with self._lock:
+            self._last_policy_positions = None
             black_before = self._guard_counts["black_frame"]
             stale_before = self._guard_counts["stale_inference"]
             sample_before = len(self._samples_ms)
