@@ -1,0 +1,46 @@
+# Simulation-only Nav2 deltas. sim_navigation.launch.py deep-merges this file
+# onto config/nav2_params.yaml. The real-robot file is not modified.
+# Do not raise velocity, acceleration, or the 0.15 m / 0.20 rad goal checker.
+# The scenario limits (0.30 m / 0.50 rad) are enforced in go_to_waypoint.py
+# and are not changed here.
+#
+# CI evidence after #97 (nav-sim runs 45017776186, 45407494786, 45822228888;
+# nav-regression 44537869112, 44745640912, 46150352453):
+# - default_server_timeout is milliseconds. 20 ms is shorter than a planner
+#   ack while Gazebo is spawning controllers or the control loop stalls, so
+#   compute_path_to_pose times out and NavigateToPose aborts (status 6).
+#   The door runs aborted in about 1 s with the base still at the start pose;
+#   one kitchen run aborted at 0.49 m after the same warning.
+# - progress_checker 0.5 m / 10 s fires while the 0.20 m/s base is still
+#   closing the last half metre. The default behaviour tree then spins 1.57 rad
+#   and the 60 s budget expires (north_to_desk yaw 1.44, origin_to_kitchen
+#   yaw 1.59). A 0.15 m / 25 s window still fails a base that is truly stuck,
+#   and it does so before that spin starts inside a 60 s scenario.
+# - failure_tolerance is how long the controller may fail to produce a command
+#   before aborting. It is not a speed limit. 1.0 s covers a few stalled CI
+#   control cycles (logs showed the loop drop to about 4 Hz, 0.25 s each).
+# - AMCL alphas of 0.2 model wheel slip. In the planar sim, /odom is the
+#   Gazebo world pose and the map frame matches that world, so the noisy
+#   filter lets Nav2 accept a goal whose ground-truth error is just over 0.30 m
+#   (southwest_to_kitchen, 0.302 m).
+
+amcl:
+  ros__parameters:
+    alpha1: 0.02
+    alpha2: 0.02
+    alpha3: 0.02
+    alpha4: 0.02
+    alpha5: 0.02
+
+bt_navigator:
+  ros__parameters:
+    # Milliseconds. Jazzy's default is 20. The later default_cancel_timeout
+    # parameter is not set here: it is not in the Jazzy bt_navigator.
+    default_server_timeout: 2000
+
+controller_server:
+  ros__parameters:
+    failure_tolerance: 1.0
+    progress_checker:
+      required_movement_radius: 0.15
+      movement_time_allowance: 25.0

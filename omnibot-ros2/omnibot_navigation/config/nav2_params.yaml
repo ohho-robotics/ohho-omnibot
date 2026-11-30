@@ -1,3 +1,6 @@
+# Real-robot Nav2 parameters. Gazebo sim_navigation.launch.py merges
+# config/nav2_sim_overrides.yaml on top of this file. Do not put
+# simulation-only timeouts or AMCL noise here.
 amcl:
   ros__parameters:
     use_sim_time: False

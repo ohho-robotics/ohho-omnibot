@@ -200,7 +200,7 @@ Simulation only. The apartment world from `sim.launch.py` is mapped with `slam_t
 | Mapping launch (`slam_toolbox`, headless Gazebo, scripted sweep) | [`sim_mapping.launch.py`](omnibot-ros2/omnibot_navigation/launch/sim_mapping.launch.py), [`sim_map_sweep.py`](omnibot-ros2/omnibot_navigation/scripts/sim_map_sweep.py) |
 | Saved map and how to regenerate it | [`maps/`](omnibot-ros2/omnibot_navigation/maps/) (`apartment.yaml`, `apartment.pgm`, `apartment.posegraph`, `apartment.data`), [`maps/README.md`](omnibot-ros2/omnibot_navigation/maps/README.md), [`generate_sim_map.sh`](omnibot-ros2/omnibot_navigation/scripts/generate_sim_map.sh) |
 | Named waypoints, map frame | [`config/waypoints.yaml`](omnibot-ros2/omnibot_navigation/config/waypoints.yaml), read by [`go_to_waypoint.py`](omnibot-ros2/omnibot_navigation/scripts/go_to_waypoint.py), [`waypoint_navigator.py`](omnibot-ros2/omnibot_navigation/scripts/waypoint_navigator.py), and the scenario test |
-| Nav2 on the saved map | [`sim_navigation.launch.py`](omnibot-ros2/omnibot_navigation/launch/sim_navigation.launch.py), [`config/nav2_params.yaml`](omnibot-ros2/omnibot_navigation/config/nav2_params.yaml) |
+| Nav2 on the saved map | [`sim_navigation.launch.py`](omnibot-ros2/omnibot_navigation/launch/sim_navigation.launch.py), [`config/nav2_params.yaml`](omnibot-ros2/omnibot_navigation/config/nav2_params.yaml) plus sim-only [`config/nav2_sim_overrides.yaml`](omnibot-ros2/omnibot_navigation/config/nav2_sim_overrides.yaml) |
 | Integration test (kitchen within 60 s from the start pose; desk and door the same way) | [`test_nav_sim_scenarios.py`](omnibot-ros2/omnibot_navigation/test/test_nav_sim_scenarios.py), [`run_nav_scenarios.sh`](omnibot-ros2/omnibot_navigation/scripts/run_nav_scenarios.sh) |
 | CI: 3 scenarios, nightly and `workflow_dispatch` | [`.github/workflows/nav-sim.yml`](.github/workflows/nav-sim.yml) |
 
@@ -227,7 +227,9 @@ The saved map with the start pose (yellow), `kitchen` (red), `desk` (blue), and 
 
 ### Time to goal
 
-Each run starts a fresh headless Gazebo sim with the robot at the spawn pose (0, 0, yaw 0). Time is Gazebo simulation time from goal acceptance to Nav2 `SUCCEEDED`, with a 60 s limit. A run passes only if Nav2 succeeds in time **and** the final ground-truth pose (`/odom`, exact in the planar sim) is within 0.30 m and 0.50 rad of the waypoint. Nav2's own goal checker is tighter: 0.15 m and 0.20 rad.
+Each run starts a fresh headless Gazebo sim with the robot at the spawn pose (0, 0, yaw 0). Time is Gazebo simulation time from goal acceptance to Nav2 `SUCCEEDED`, with a 60 s limit. A run passes only if Nav2 succeeds in time **and** the ground-truth pose (`/odom`, exact in the planar sim) at the moment Nav2 reports that result is within 0.30 m and 0.50 rad of the waypoint. Nav2's own goal checker is tighter: 0.15 m and 0.20 rad. The harness then commands zero velocity. Those limits are unchanged.
+
+Before the goal, `go_to_waypoint.py` waits until the Nav2 lifecycle managers are active, AMCL has published a pose, and both costmaps have a grid, then waits two seconds of sim time. If that goal aborts before the base moves, it retries once and logs `NAV_RETRY`. Gazebo merges `nav2_sim_overrides.yaml` onto the real-robot `nav2_params.yaml`: BT action acknowledgements get 2000 ms instead of 20 ms, the progress checker uses 0.15 m / 25 s instead of 0.5 m / 10 s, and AMCL's odometry noise is lowered because planar `/odom` is already the world pose. Speed caps are not raised.
 
 | Scenario | Goal (map frame) | Runs | Passed | Time to goal, min / median / max (s) |
 |---|---|---|---|---|
