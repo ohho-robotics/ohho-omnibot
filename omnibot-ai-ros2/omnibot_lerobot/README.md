@@ -166,3 +166,7 @@ Port 8765 is Foxglove (`omnibot_bringup` `robot.launch.py` and `simulation.launc
 - Leave this file on `rosbag:start` / `rosbag:stop` via `/mission/command`. Those buttons are rosbag control, not the LeRobot episode recorder.
 
 Update the VR README and `SCENE_SETUP.md` so they no longer tell operators to POST episodes to `:8765`.
+
+## VLA Gazebo eval (sim only)
+
+`vla_gazebo_eval.launch.py` starts the headless apartment pick scene, `teleop_safety`, both command muxes, and `policy_node`. The policy stays disabled until `vla_gazebo_eval` publishes `/policy/enable`, `/arm/cmd_mode` `policy`, and `/control_mode` `vla`. Success is the cube ending inside the bin. Commands, the CPU plumbing test, and the measured logs are in [docs/vla-gazebo-eval.md](../../docs/vla-gazebo-eval.md).

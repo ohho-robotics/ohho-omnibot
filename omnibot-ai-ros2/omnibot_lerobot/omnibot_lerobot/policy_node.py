@@ -45,6 +45,7 @@ Topics published
 """
 
 import collections
+import json
 import threading
 import time
 import numpy as np
@@ -53,7 +54,8 @@ from rclpy.node import Node
 from sensor_msgs.msg import Image, JointState
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
-from std_msgs.msg import String, Bool
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+from std_msgs.msg import Bool, Float64, String
 
 try:
     from omnibot_lerobot.policy_guard import (
@@ -176,6 +178,7 @@ class PolicyNode(Node):
         self.declare_parameter("serve_url", "http://127.0.0.1:8000")
         self.declare_parameter("serve_timeout_sec", 0.5)
         self.declare_parameter("serve_api_key", "")
+        self.declare_parameter("openvla_load_in_4bit", False)
 
         model_type = self.get_parameter("model_type").value
         checkpoint = self.get_parameter("checkpoint_path").value
@@ -243,6 +246,10 @@ class PolicyNode(Node):
         self._serve_url = self.get_parameter("serve_url").value
         self._serve_timeout_sec = float(self.get_parameter("serve_timeout_sec").value)
         self._serve_api_key = self.get_parameter("serve_api_key").value
+        self._openvla_4bit = bool(self.get_parameter("openvla_load_in_4bit").value)
+        self._load_error = ""
+        self._guard_counts = {"black_frame": 0, "stale_inference": 0}
+        self._inference_errors = 0
         self.adapter = self._load_adapter(
             self._model_type,
             self._checkpoint,
@@ -267,6 +274,11 @@ class PolicyNode(Node):
             JointState, "/arm/joint_commands/policy", 10
         )
         self.cmd_vel_pub = self.create_publisher(Twist, "/cmd_vel", 10)
+        self._runtime_pub = self.create_publisher(
+            String, "/policy/runtime", self._latched_qos()
+        )
+        self._guard_event_pub = self.create_publisher(String, "/policy/guard_event", 10)
+        self._inference_ms_pub = self.create_publisher(Float64, "/policy/inference_ms", 10)
 
         # Camera subscribers — driven by adapter.image_keys so any model works
         for key in self.adapter.image_keys:
@@ -305,6 +317,9 @@ class PolicyNode(Node):
             self._diag_pub = self.create_publisher(DiagnosticArray, "/diagnostics", 10)
             self.create_timer(1.0, self._publish_diagnostics)
 
+        self._publish_runtime()
+        self.create_timer(1.0, self._publish_runtime)
+
         self.get_logger().info(
             f"PolicyNode started | model={model_type} | device={self.device} "
             f"| hz={self.policy_hz} | image_keys={self.adapter.image_keys}"
@@ -325,13 +340,15 @@ class PolicyNode(Node):
         serve_api_key: str = "",
     ):
         if not REGISTRY_AVAILABLE:
+            self._load_error = "lerobot_engine not on PYTHONPATH"
             self.get_logger().warn(
                 "lerobot_engine not on PYTHONPATH — using zero-action DummyAdapter. "
-                "Add /path/to/OmniBot to PYTHONPATH to enable real inference."
+                "Add omnibot-ai-engines to PYTHONPATH to enable real inference."
             )
             return _DummyAdapter()
 
         try:
+            self._load_error = ""
             self.get_logger().info(f'Loading "{model_type}" from "{checkpoint}"...')
             extra = {}
             if model_type == "serve":
@@ -340,6 +357,8 @@ class PolicyNode(Node):
                     "timeout_sec": serve_timeout_sec,
                     "api_key": serve_api_key,
                 }
+            if model_type == "openvla" and self._openvla_4bit:
+                extra["load_in_4bit"] = True
             adapter = make_policy(
                 model_type,
                 checkpoint=checkpoint,
@@ -353,6 +372,7 @@ class PolicyNode(Node):
 
             return adapter
         except Exception as exc:
+            self._load_error = str(exc)
             self.get_logger().error(f"Policy load failed: {exc} — using DummyAdapter.")
             return _DummyAdapter()
 
@@ -491,6 +511,7 @@ class PolicyNode(Node):
             f'policy/load applied checkpoint "{requested}". '
             f"Inference stays {'on' if self.enabled else 'off'}."
         )
+        self._publish_runtime()
 
     # ------------------------------------------------------------------
     # Inference loop
@@ -508,6 +529,7 @@ class PolicyNode(Node):
         required_keys = self.adapter.image_keys
         valid, invalid = self.guard.check_images(camera_snapshot, required_keys)
         if not valid:
+            self._note_guard("black_frame")
             self.get_logger().warn(
                 f"Waiting for valid images (missing or black: {invalid})",
                 throttle_duration_sec=2.0,
@@ -541,6 +563,7 @@ class PolicyNode(Node):
 
             t2 = time.perf_counter()
             inference_dur = t2 - t1
+            self._publish_inference_ms(inference_dur)
 
             if self._diag_enabled and t0 is not None:
 
@@ -553,6 +576,7 @@ class PolicyNode(Node):
 
             tick_dur = time.perf_counter() - tick_start
             if self.guard.is_latency_exceeded(tick_dur, self.policy_period):
+                self._note_guard("stale_inference")
                 self.get_logger().warn(
                     f"Policy tick ({tick_dur * 1000.0:.1f}ms) exceeded "
                     f"policy period ({self.policy_period * 1000.0:.1f}ms) — action dropped.",
@@ -569,6 +593,7 @@ class PolicyNode(Node):
             self._publish_base(action_arr[6:9])
 
         except Exception as exc:
+            self._note_guard("inference_error")
             self.get_logger().error(
                 f"Inference error: {exc}", throttle_duration_sec=5.0
             )
@@ -613,6 +638,7 @@ class PolicyNode(Node):
                 st.message = "no data"
                 return st
             s = sorted(dq)
+            p50 = s[max(0, int(0.50 * len(s)) - 1)]
             p95 = s[max(0, int(0.95 * len(s)) - 1)]
             budget = 1000.0 / self.policy_hz
             st.level = (
@@ -625,6 +651,7 @@ class PolicyNode(Node):
             st.message = f"p95={p95:.1f}ms (budget={budget:.0f}ms)"
             for k, v in [
                 ("mean_ms", sum(s) / len(s)),
+                ("p50_ms", p50),
                 ("p95_ms", p95),
                 ("max_ms", s[-1]),
             ]:
@@ -634,12 +661,89 @@ class PolicyNode(Node):
                 st.values.append(kv)
             return st
 
+        guard_status = self._DiagStatus()
+        guard_status.name = "policy/guard"
+        guard_status.message = (
+            f"black_frame={self._guard_counts['black_frame']} "
+            f"stale_inference={self._guard_counts['stale_inference']}"
+        )
+        for key in ("black_frame", "stale_inference"):
+            item = self._KeyValue()
+            item.key = key
+            item.value = str(self._guard_counts[key])
+            guard_status.values.append(item)
         msg.status = [
             _make("policy/total_ms", self._t_total),
             _make("policy/preprocess_ms", self._t_preprocess),
             _make("policy/inference_ms", self._t_inference),
+            guard_status,
         ]
         self._diag_pub.publish(msg)
+
+    def _latched_qos(self):
+        return QoSProfile(
+            depth=1,
+            durability=DurabilityPolicy.TRANSIENT_LOCAL,
+            reliability=ReliabilityPolicy.RELIABLE,
+        )
+
+    def _note_guard(self, reason: str) -> None:
+        """Count a guard drop. Does not change the drop decision."""
+        if reason == "inference_error":
+            self._inference_errors += 1
+        elif reason in self._guard_counts:
+            self._guard_counts[reason] += 1
+        message = String()
+        message.data = reason
+        self._guard_event_pub.publish(message)
+
+    def _publish_inference_ms(self, duration_sec: float) -> None:
+        message = Float64()
+        message.data = float(duration_sec) * 1000.0
+        self._inference_ms_pub.publish(message)
+
+    def _runtime_document(self) -> dict:
+        dummy = isinstance(self.adapter, _DummyAdapter)
+        gpu_name = None
+        torch_version = None
+        if TORCH_AVAILABLE:
+            torch_version = torch.__version__
+            if (
+                self.device is not None
+                and getattr(self.device, "type", "") == "cuda"
+                and torch.cuda.is_available()
+            ):
+                gpu_name = torch.cuda.get_device_name(0)
+        lerobot_version = None
+        try:
+            import importlib.metadata as metadata
+
+            lerobot_version = metadata.version("lerobot")
+        except Exception:
+            lerobot_version = None
+        device = "cpu"
+        if self.device is not None:
+            device = str(getattr(self.device, "type", self.device))
+        return {
+            "model_type": self._model_type,
+            "checkpoint": self._checkpoint,
+            "requested_device": self._device_str,
+            "device": device,
+            "gpu_name": gpu_name,
+            "torch_version": torch_version,
+            "lerobot_version": lerobot_version,
+            "loaded": not dummy,
+            "dummy": dummy,
+            "error": self._load_error,
+            "max_joint_delta_rad": self.max_joint_delta_rad,
+            "policy_hz": self.policy_hz,
+            "image_keys": list(self.adapter.image_keys),
+        }
+
+    def _publish_runtime(self) -> None:
+        message = String()
+        message.data = json.dumps(self._runtime_document())
+        self._runtime_pub.publish(message)
 
 
 # ---------------------------------------------------------------------------

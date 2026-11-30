@@ -122,6 +122,10 @@ Score success only when the cube is in the bin. Until then the rate stays
 "not run". The OHH-237 smoke did not measure that outcome, and this change
 did not run the 20 trials.
 
+SmolVLA and OpenVLA use the same apartment scene and the same cube-in-bin
+rule through `policy_node`. That sim-only eval is
+[VLA Gazebo eval](vla-gazebo-eval.md).
+
 ## Headset
 
 OhhO-VR branch `ohh-243-act-vr-loop`. In a sim session the policy panel lists

@@ -2,6 +2,12 @@
 
 All notable changes to the OmniBot VR profile are documented here.
 
+## [Unreleased]
+
+### Added
+
+- OHH-446: sim-only Gazebo eval for SmolVLA and OpenVLA through `policy_node` (`vla_gazebo_eval.launch.py`, `vla_gazebo_eval`). Logs and the run instructions are in [docs/vla-gazebo-eval.md](docs/vla-gazebo-eval.md). The joint-delta guard, muxes, and e-stop are unchanged. This entry is not part of the VR profile tag below.
+
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 **Status:** not yet tagged. This is not an OmniBot `v1.0.0` release of the whole repository, and it is not a GitHub Release.

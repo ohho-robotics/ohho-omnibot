@@ -64,7 +64,7 @@ class OpenVLAAdapter(PolicyAdapter):
         self._processor = None
         self._device = None
 
-    def load(self, checkpoint: str, device: str = "cuda") -> None:
+    def load(self, checkpoint: str, device: str = "cuda", load_in_4bit: bool = False) -> None:
         if not TRANSFORMERS_AVAILABLE:
             raise ImportError(
                 "transformers is required: pip install transformers accelerate"
@@ -79,14 +79,60 @@ class OpenVLAAdapter(PolicyAdapter):
         self._processor = AutoProcessor.from_pretrained(
             checkpoint, trust_remote_code=True
         )
-        self._model = AutoModelForVision2Seq.from_pretrained(
-            checkpoint,
-            attn_implementation=_select_attn(),
-            torch_dtype=torch.bfloat16,
-            low_cpu_mem_usage=True,
-            trust_remote_code=True,
-        ).to(dev)
+        if load_in_4bit:
+            if dev.type != "cuda":
+                raise RuntimeError("OpenVLA 4-bit load needs CUDA")
+            self._model = self._load_4bit(checkpoint)
+        else:
+            self._model = self._load_bf16(checkpoint).to(dev)
         self._model.eval()
+
+    def _load_bf16(self, checkpoint: str):
+        last_error: Exception | None = None
+        for attn in (_select_attn(), "sdpa", "eager"):
+            try:
+                return AutoModelForVision2Seq.from_pretrained(
+                    checkpoint,
+                    attn_implementation=attn,
+                    torch_dtype=torch.bfloat16,
+                    low_cpu_mem_usage=True,
+                    trust_remote_code=True,
+                )
+            except Exception as exc:
+                last_error = exc
+        if last_error is None:
+            raise RuntimeError("OpenVLA bf16 load failed")
+        raise last_error
+
+    def _load_4bit(self, checkpoint: str):
+        try:
+            from transformers import BitsAndBytesConfig
+        except ImportError as exc:
+            raise ImportError(
+                "bitsandbytes and a recent transformers are required for 4-bit OpenVLA"
+            ) from exc
+        quant = BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_compute_dtype=torch.bfloat16,
+            bnb_4bit_use_double_quant=True,
+            bnb_4bit_quant_type="nf4",
+        )
+        last_error: Exception | None = None
+        for attn in (_select_attn(), "sdpa", "eager"):
+            try:
+                return AutoModelForVision2Seq.from_pretrained(
+                    checkpoint,
+                    quantization_config=quant,
+                    attn_implementation=attn,
+                    low_cpu_mem_usage=True,
+                    trust_remote_code=True,
+                    device_map="auto",
+                )
+            except Exception as exc:
+                last_error = exc
+        if last_error is None:
+            raise RuntimeError("OpenVLA 4-bit load failed")
+        raise last_error
 
     def reset(self) -> None:
         pass  # stateless per-step inference
