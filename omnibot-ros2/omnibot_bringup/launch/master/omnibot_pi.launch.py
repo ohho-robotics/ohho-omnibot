@@ -30,7 +30,7 @@ What this starts (in order):
   │  arm_cmd_mux             routes teleop/policy/rl_arm → arm driver         │
   │  mission_planner         parses /mission/command → Nav2 + VLA goals       │
   ├─ CONNECTIVITY ──────────────────────────────────────────────────────────┤
-  │  ohho-gateway            wss://pi-ip:the gateway port (token + TLS; default)         │
+  │  ohho-gateway            wss://pi-ip:<gateway port> (token + TLS; default)         │
   │  foxglove / web_video / rosbridge bind 127.0.0.1 behind that gateway     │
   └─────────────────────────────────────────────────────────────────────────┘
 

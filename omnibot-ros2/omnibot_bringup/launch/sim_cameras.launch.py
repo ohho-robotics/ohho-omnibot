@@ -9,12 +9,12 @@ does not spawn a second robot.
 
     ros2 launch omnibot_bringup sim.launch.py world:=apartment vr:=true
 
-Streams, once web_video_server is listening (video:=true, port the web_video_server port):
+Streams, once web_video_server is listening (video:=true, <web_video_server port>):
 
-    http://<host>:the web_video_server port/stream?topic=/sim/chase_cam/image_raw
-    http://<host>:the web_video_server port/stream?topic=/camera/front/image_raw
-    http://<host>:the web_video_server port/stream?topic=/camera/wrist/image_raw
-    http://<host>:the web_video_server port/stream?topic=/camera/base/bev/image_raw
+    http://<host>:<web_video_server port>/stream?topic=/sim/chase_cam/image_raw
+    http://<host>:<web_video_server port>/stream?topic=/camera/front/image_raw
+    http://<host>:<web_video_server port>/stream?topic=/camera/wrist/image_raw
+    http://<host>:<web_video_server port>/stream?topic=/camera/base/bev/image_raw
 
 The bind address is `address` (sim.launch.py passes rosbridge_address,
 which defaults to 127.0.0.1). A non-loopback address exposes the
@@ -23,7 +23,7 @@ streams without authentication.
 The sim VR profile on ohh-198 includes this file again when
 cameras:=extra. Include it once. A second include starts another
 parameter_bridge and, when video is true, another web_video_server
-on port the web_video_server port.
+on <web_video_server port>.
 
 GPU: sensors are always_on, so Gazebo renders them even with no
 client. web_video_server encodes a topic only while a client is

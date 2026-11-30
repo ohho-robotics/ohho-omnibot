@@ -70,7 +70,7 @@ def start_web_video(vr, video):
     """web_video_server runs only on the VR profile, and only if video is on.
 
     video defaults to true. vr:=false ignores it so sim-smoke does not
-    bind port the web_video_server port.
+    bind <web_video_server port>.
     """
     return vr_enabled(vr) and truthy(video)
 

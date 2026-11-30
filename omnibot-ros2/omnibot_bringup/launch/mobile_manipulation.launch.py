@@ -267,7 +267,7 @@ def generate_launch_description():
     )
 
     # ------------------------------------------------------------------
-    # 11. ROSBridge WebSocket (Android app — ws://<pi>:the rosbridge port)
+    # 11. ROSBridge WebSocket (Android app — ws://<pi>:<rosbridge port>)
     # ------------------------------------------------------------------
     rosbridge_node = Node(
         package="rosbridge_server",
@@ -279,7 +279,7 @@ def generate_launch_description():
     )
 
     # ------------------------------------------------------------------
-    # 12. Foxglove bridge (browser monitoring — ws://<pi>:the foxglove port)
+    # 12. Foxglove bridge (browser monitoring — ws://<pi>:<foxglove port>)
     # ------------------------------------------------------------------
     foxglove_node = Node(
         package="foxglove_bridge",
