@@ -4,7 +4,7 @@
 
 The CPU fixture connects with these plans. Each client repository implements
 the same URL, bearer-or-query token, and SPKI pin rules. None of them dial
-``ws://<host>:9090`` by default.
+plain ``ws://`` to the rosbridge registry port by default.
 """
 
 from __future__ import annotations
