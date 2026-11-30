@@ -104,8 +104,10 @@ jobs:
             --workflow-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           cat nav-regression-out/nav-regression-report.md >> "$GITHUB_STEP_SUMMARY"
           exit "${status}"
+      # Quota exhaustion must not fail a run; short retention keeps storage down.
       - name: Upload Proof v0 evidence
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: nav-regression-proof-v0
@@ -116,3 +118,4 @@ jobs:
             nav-regression-out/run.log
             nav-regression-out/nav-regression-logs/
           if-no-files-found: warn
+          retention-days: 3

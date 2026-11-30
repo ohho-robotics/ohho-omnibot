@@ -1,0 +1,7 @@
+# Copy this file to user.bazelrc in the workspace root (gitignored).
+#
+# On Windows, a short output root avoids MAX_PATH failures:
+# startup --output_user_root=C:/Users/varun/bzl
+#
+# On Linux/macOS, leave this file absent or empty; Bazel uses its default
+# output root and the committed .bazelrc stays portable.
