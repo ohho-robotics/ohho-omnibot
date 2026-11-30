@@ -17,8 +17,8 @@
 #   yaw 1.59). A 0.15 m / 25 s window still fails a base that is truly stuck,
 #   and it does so before that spin starts inside a 60 s scenario.
 # - failure_tolerance is how long the controller may fail to produce a command
-#   before aborting. It is not a speed limit. 0.3 s matches one stalled CI
-#   control cycle (logs showed the loop drop to about 4 Hz).
+#   before aborting. It is not a speed limit. 1.0 s covers a few stalled CI
+#   control cycles (logs showed the loop drop to about 4 Hz, 0.25 s each).
 # - AMCL alphas of 0.2 model wheel slip. In the planar sim, /odom is the
 #   Gazebo world pose and the map frame matches that world, so the noisy
 #   filter lets Nav2 accept a goal whose ground-truth error is just over 0.30 m
