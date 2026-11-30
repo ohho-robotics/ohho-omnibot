@@ -1,0 +1,342 @@
+{
+  "schema_version": "vla_gazebo_eval.v1",
+  "issue": "OHH-446",
+  "task": "pick up the cube and place it in the bin",
+  "model_type": "smolvla",
+  "checkpoint": "lerobot/smolvla_base",
+  "device": "cuda (NVIDIA GeForce RTX 5060 Ti)",
+  "gpu_name": "NVIDIA GeForce RTX 5060 Ti",
+  "torch_version": "2.11.0+cu128",
+  "lerobot_version": "0.4.1",
+  "world": "apartment",
+  "seeds": [
+    446,
+    447,
+    448,
+    449,
+    450,
+    451,
+    452,
+    453,
+    454,
+    455
+  ],
+  "trials": 10,
+  "successes": 0,
+  "success_rate": 0.0,
+  "latency_ms": {
+    "mean": 17.203,
+    "p50": 3.15,
+    "p95": 8.054
+  },
+  "latency_samples": 933,
+  "latency_source": "/policy/inference_ms",
+  "diagnostics_latency_ms": {
+    "mean": 14.797,
+    "p50": 3.24,
+    "p95": 7.608
+  },
+  "guard_trips": {
+    "black_frame": 0,
+    "stale_inference": 33,
+    "total": 33
+  },
+  "inference_errors": 0,
+  "git_sha": "def903df3c33507fe615b9b7c72ff05dc9558ff7",
+  "timestamp_utc": "2026-11-30T02:15:02Z",
+  "sim_only": true,
+  "run_status": "ran",
+  "claims_task_success": false,
+  "plumbing": false,
+  "notes": "Scored only by cube_in_bin from scripts/eval_pick_place.py. PolicyGuard limits were not changed. The eval driver uses wall time so it can wait for /clock; policy_node use_sim_time is true.",
+  "trials_detail": [
+    {
+      "trial": 1,
+      "seed": 446,
+      "success": false,
+      "outcome": "timeout",
+      "duration_s": 45.588,
+      "guard_trips": {
+        "black_frame": 0,
+        "stale_inference": 4,
+        "total": 4
+      },
+      "latency_ms": {
+        "mean": 33.497,
+        "p50": 3.104,
+        "p95": 6.792
+      },
+      "detail": "timeout before the cube was in the bin",
+      "cube_xyz": [
+        0.056199,
+        1.256206,
+        0.749999
+      ],
+      "bin_xyz": [
+        0.451182,
+        1.064523,
+        0.73
+      ]
+    },
+    {
+      "trial": 2,
+      "seed": 447,
+      "success": false,
+      "outcome": "timeout",
+      "duration_s": 45.466,
+      "guard_trips": {
+        "black_frame": 0,
+        "stale_inference": 3,
+        "total": 3
+      },
+      "latency_ms": {
+        "mean": 14.847,
+        "p50": 3.598,
+        "p95": 6.958
+      },
+      "detail": "timeout before the cube was in the bin",
+      "cube_xyz": [
+        -0.056694,
+        1.160125,
+        0.75
+      ],
+      "bin_xyz": [
+        0.414082,
+        1.191992,
+        0.73
+      ]
+    },
+    {
+      "trial": 3,
+      "seed": 448,
+      "success": false,
+      "outcome": "timeout",
+      "duration_s": 45.525,
+      "guard_trips": {
+        "black_frame": 0,
+        "stale_inference": 4,
+        "total": 4
+      },
+      "latency_ms": {
+        "mean": 18.927,
+        "p50": 3.36,
+        "p95": 9.002
+      },
+      "detail": "timeout before the cube was in the bin",
+      "cube_xyz": [
+        -0.095887,
+        0.997191,
+        0.75
+      ],
+      "bin_xyz": [
+        0.340343,
+        1.175093,
+        0.73
+      ]
+    },
+    {
+      "trial": 4,
+      "seed": 449,
+      "success": false,
+      "outcome": "timeout",
+      "duration_s": 45.425,
+      "guard_trips": {
+        "black_frame": 0,
+        "stale_inference": 3,
+        "total": 3
+      },
+      "latency_ms": {
+        "mean": 14.761,
+        "p50": 2.957,
+        "p95": 5.984
+      },
+      "detail": "timeout before the cube was in the bin",
+      "cube_xyz": [
+        -0.122853,
+        1.026458,
+        0.75
+      ],
+      "bin_xyz": [
+        0.461194,
+        1.174048,
+        0.73
+      ]
+    },
+    {
+      "trial": 5,
+      "seed": 450,
+      "success": false,
+      "outcome": "timeout",
+      "duration_s": 45.492,
+      "guard_trips": {
+        "black_frame": 0,
+        "stale_inference": 3,
+        "total": 3
+      },
+      "latency_ms": {
+        "mean": 12.03,
+        "p50": 2.997,
+        "p95": 6.774
+      },
+      "detail": "timeout before the cube was in the bin",
+      "cube_xyz": [
+        -0.151098,
+        1.328698,
+        0.75
+      ],
+      "bin_xyz": [
+        0.366099,
+        1.287327,
+        0.73
+      ]
+    },
+    {
+      "trial": 6,
+      "seed": 451,
+      "success": false,
+      "outcome": "timeout",
+      "duration_s": 45.472,
+      "guard_trips": {
+        "black_frame": 0,
+        "stale_inference": 3,
+        "total": 3
+      },
+      "latency_ms": {
+        "mean": 12.535,
+        "p50": 2.872,
+        "p95": 6.892
+      },
+      "detail": "timeout before the cube was in the bin",
+      "cube_xyz": [
+        -0.167879,
+        1.001467,
+        0.75
+      ],
+      "bin_xyz": [
+        0.347828,
+        1.028477,
+        0.73
+      ]
+    },
+    {
+      "trial": 7,
+      "seed": 452,
+      "success": false,
+      "outcome": "timeout",
+      "duration_s": 45.503,
+      "guard_trips": {
+        "black_frame": 0,
+        "stale_inference": 3,
+        "total": 3
+      },
+      "latency_ms": {
+        "mean": 15.965,
+        "p50": 3.211,
+        "p95": 9.636
+      },
+      "detail": "timeout before the cube was in the bin",
+      "cube_xyz": [
+        -0.077621,
+        1.212567,
+        0.75
+      ],
+      "bin_xyz": [
+        0.399278,
+        1.093236,
+        0.73
+      ]
+    },
+    {
+      "trial": 8,
+      "seed": 453,
+      "success": false,
+      "outcome": "timeout",
+      "duration_s": 45.642,
+      "guard_trips": {
+        "black_frame": 0,
+        "stale_inference": 4,
+        "total": 4
+      },
+      "latency_ms": {
+        "mean": 18.156,
+        "p50": 3.06,
+        "p95": 8.206
+      },
+      "detail": "timeout before the cube was in the bin",
+      "cube_xyz": [
+        -0.108874,
+        1.163745,
+        0.75
+      ],
+      "bin_xyz": [
+        0.409355,
+        1.209154,
+        0.73
+      ]
+    },
+    {
+      "trial": 9,
+      "seed": 454,
+      "success": false,
+      "outcome": "timeout",
+      "duration_s": 45.769,
+      "guard_trips": {
+        "black_frame": 0,
+        "stale_inference": 3,
+        "total": 3
+      },
+      "latency_ms": {
+        "mean": 15.683,
+        "p50": 3.089,
+        "p95": 7.608
+      },
+      "detail": "timeout before the cube was in the bin",
+      "cube_xyz": [
+        -0.089059,
+        1.248904,
+        0.75
+      ],
+      "bin_xyz": [
+        0.398671,
+        1.078882,
+        0.73
+      ]
+    },
+    {
+      "trial": 10,
+      "seed": 455,
+      "success": false,
+      "outcome": "timeout",
+      "duration_s": 45.504,
+      "guard_trips": {
+        "black_frame": 0,
+        "stale_inference": 3,
+        "total": 3
+      },
+      "latency_ms": {
+        "mean": 15.985,
+        "p50": 3.546,
+        "p95": 7.449
+      },
+      "detail": "timeout before the cube was in the bin",
+      "cube_xyz": [
+        0.091864,
+        1.240393,
+        0.75
+      ],
+      "bin_xyz": [
+        0.441519,
+        1.188713,
+        0.73
+      ]
+    }
+  ],
+  "camera_frames_seen": true,
+  "policy_commands_seen": 900,
+  "policy_commands_forwarded": 899,
+  "guard_active": true,
+  "max_joint_delta_rad": 0.15,
+  "max_observed_joint_delta_rad": 0.15,
+  "final_control_mode": "teleop",
+  "final_policy_enabled": false
+}

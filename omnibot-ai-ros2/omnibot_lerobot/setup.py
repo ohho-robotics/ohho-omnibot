@@ -20,6 +20,10 @@ setup(
             glob(os.path.join("config", "*.yaml")),
         ),
         (
+            os.path.join("share", package_name, "schemas"),
+            glob(os.path.join("schemas", "*.json")),
+        ),
+        (
             os.path.join("lib", package_name),
             glob(os.path.join("omnibot_lerobot", "*_node.py")),
         ),
@@ -37,6 +41,7 @@ setup(
             "teleop_recorder_node = omnibot_lerobot.teleop_recorder_node:main",
             "scripted_vr_headset = omnibot_lerobot.scripted_vr_headset:main",
             "bev_stitcher_node = omnibot_lerobot.bev_stitcher_node:main",
+            "vla_gazebo_eval = omnibot_lerobot.vla_gazebo_eval:main",
         ],
     },
 )

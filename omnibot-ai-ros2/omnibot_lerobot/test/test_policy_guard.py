@@ -612,6 +612,10 @@ def _install_ros_stubs():
         def __init__(self):
             self.data = False
 
+    class Float64:
+        def __init__(self):
+            self.data = 0.0
+
     class Image:
         pass
 
@@ -620,6 +624,16 @@ def _install_ros_stubs():
     m_rclpy.node = types.ModuleType("rclpy.node")
     m_rclpy.node.Node = _Node
     sys.modules["rclpy.node"] = m_rclpy.node
+
+    class _QoSProfile:
+        def __init__(self, *args, **kwargs):
+            del args, kwargs
+
+    m_qos = _module("rclpy.qos")
+    m_qos.QoSProfile = _QoSProfile
+    m_qos.DurabilityPolicy = types.SimpleNamespace(TRANSIENT_LOCAL=1)
+    m_qos.ReliabilityPolicy = types.SimpleNamespace(RELIABLE=1)
+    m_rclpy.qos = m_qos
 
     m_sensor = _module("sensor_msgs")
     m_sensor_msg = _module("sensor_msgs.msg")
@@ -641,6 +655,7 @@ def _install_ros_stubs():
     m_std_msg = _module("std_msgs.msg")
     m_std_msg.String = String
     m_std_msg.Bool = Bool
+    m_std_msg.Float64 = Float64
     m_std.msg = m_std_msg
 
     return saved

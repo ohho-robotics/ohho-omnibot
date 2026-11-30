@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "vla_gazebo_eval.v1",
+  "title": "OHH-446 VLA Gazebo eval log",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "issue",
+    "task",
+    "model_type",
+    "checkpoint",
+    "device",
+    "gpu_name",
+    "torch_version",
+    "lerobot_version",
+    "world",
+    "seeds",
+    "trials",
+    "successes",
+    "success_rate",
+    "latency_ms",
+    "latency_samples",
+    "latency_source",
+    "diagnostics_latency_ms",
+    "guard_trips",
+    "inference_errors",
+    "git_sha",
+    "timestamp_utc",
+    "sim_only",
+    "run_status",
+    "claims_task_success",
+    "plumbing",
+    "notes",
+    "trials_detail",
+    "camera_frames_seen",
+    "policy_commands_seen",
+    "policy_commands_forwarded",
+    "guard_active",
+    "max_joint_delta_rad",
+    "max_observed_joint_delta_rad",
+    "final_control_mode",
+    "final_policy_enabled"
+  ],
+  "properties": {
+    "schema_version": {"const": "vla_gazebo_eval.v1"},
+    "issue": {"const": "OHH-446"},
+    "task": {"type": "string", "minLength": 1},
+    "model_type": {"type": "string", "minLength": 1},
+    "checkpoint": {"type": "string"},
+    "device": {"type": "string", "minLength": 1},
+    "gpu_name": {"type": ["string", "null"]},
+    "torch_version": {"type": ["string", "null"]},
+    "lerobot_version": {"type": ["string", "null"]},
+    "world": {"type": "string", "minLength": 1},
+    "seeds": {
+      "type": "array",
+      "items": {"type": "integer"}
+    },
+    "trials": {"type": "integer", "minimum": 0},
+    "successes": {"type": ["integer", "null"], "minimum": 0},
+    "success_rate": {"type": ["number", "null"]},
+    "latency_ms": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mean", "p50", "p95"],
+          "properties": {
+            "mean": {"type": "number"},
+            "p50": {"type": "number"},
+            "p95": {"type": "number"}
+          }
+        }
+      ]
+    },
+    "latency_samples": {"type": "integer", "minimum": 0},
+    "latency_source": {"type": ["string", "null"]},
+    "diagnostics_latency_ms": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mean", "p50", "p95"],
+          "properties": {
+            "mean": {"type": ["number", "null"]},
+            "p50": {"type": ["number", "null"]},
+            "p95": {"type": ["number", "null"]}
+          }
+        }
+      ]
+    },
+    "guard_trips": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["black_frame", "stale_inference", "total"],
+      "properties": {
+        "black_frame": {"type": "integer", "minimum": 0},
+        "stale_inference": {"type": "integer", "minimum": 0},
+        "total": {"type": "integer", "minimum": 0}
+      }
+    },
+    "inference_errors": {"type": "integer", "minimum": 0},
+    "git_sha": {"type": "string", "minLength": 1},
+    "timestamp_utc": {"type": "string", "minLength": 1},
+    "sim_only": {"const": true},
+    "run_status": {"enum": ["ran", "not_run"]},
+    "claims_task_success": {"type": "boolean"},
+    "plumbing": {"type": "boolean"},
+    "notes": {"type": "string"},
+    "trials_detail": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "trial",
+          "seed",
+          "success",
+          "outcome",
+          "duration_s",
+          "guard_trips",
+          "latency_ms",
+          "detail"
+        ],
+        "properties": {
+          "trial": {"type": "integer", "minimum": 1},
+          "seed": {"type": "integer"},
+          "success": {"type": "boolean"},
+          "outcome": {"enum": ["success", "timeout", "pose_unread"]},
+          "duration_s": {"type": "number", "minimum": 0},
+          "guard_trips": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["black_frame", "stale_inference", "total"],
+            "properties": {
+              "black_frame": {"type": "integer", "minimum": 0},
+              "stale_inference": {"type": "integer", "minimum": 0},
+              "total": {"type": "integer", "minimum": 0}
+            }
+          },
+          "latency_ms": {
+            "oneOf": [
+              {"type": "null"},
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["mean", "p50", "p95"],
+                "properties": {
+                  "mean": {"type": "number"},
+                  "p50": {"type": "number"},
+                  "p95": {"type": "number"}
+                }
+              }
+            ]
+          },
+          "detail": {"type": "string"},
+          "cube_xyz": {
+            "type": ["array", "null"],
+            "items": {"type": "number"},
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "bin_xyz": {
+            "type": ["array", "null"],
+            "items": {"type": "number"},
+            "minItems": 3,
+            "maxItems": 3
+          }
+        }
+      }
+    },
+    "camera_frames_seen": {"type": "boolean"},
+    "policy_commands_seen": {"type": "integer", "minimum": 0},
+    "policy_commands_forwarded": {"type": "integer", "minimum": 0},
+    "guard_active": {"type": "boolean"},
+    "max_joint_delta_rad": {"const": 0.15},
+    "max_observed_joint_delta_rad": {"type": ["number", "null"]},
+    "final_control_mode": {"type": "string"},
+    "final_policy_enabled": {"type": ["boolean", "null"]}
+  }
+}

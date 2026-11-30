@@ -27,6 +27,24 @@ except ImportError:
     TRANSFORMERS_AVAILABLE = False
 
 
+# openvla/openvla-7b stores action statistics for many datasets. Its
+# predict_action refuses to un-normalize until the caller names one.
+# The model card uses Bridge V2 for this checkpoint.
+OPENVLA_UNNORM_KEY = "bridge_orig"
+
+
+def predict_action_kwargs() -> dict:
+    """Keyword arguments required by the released OpenVLA checkpoint."""
+    return {"unnorm_key": OPENVLA_UNNORM_KEY, "do_sample": False}
+
+
+def action_vector(action) -> np.ndarray:
+    """Flatten a tensor or the ndarray predict_action returns."""
+    if hasattr(action, "detach"):
+        action = action.detach().float().cpu().numpy()
+    return np.asarray(action, dtype=np.float32).reshape(-1)
+
+
 def _select_attn() -> str:
     """Select the best available attention implementation."""
     try:
@@ -64,7 +82,7 @@ class OpenVLAAdapter(PolicyAdapter):
         self._processor = None
         self._device = None
 
-    def load(self, checkpoint: str, device: str = "cuda") -> None:
+    def load(self, checkpoint: str, device: str = "cuda", load_in_4bit: bool = False) -> None:
         if not TRANSFORMERS_AVAILABLE:
             raise ImportError(
                 "transformers is required: pip install transformers accelerate"
@@ -79,14 +97,60 @@ class OpenVLAAdapter(PolicyAdapter):
         self._processor = AutoProcessor.from_pretrained(
             checkpoint, trust_remote_code=True
         )
-        self._model = AutoModelForVision2Seq.from_pretrained(
-            checkpoint,
-            attn_implementation=_select_attn(),
-            torch_dtype=torch.bfloat16,
-            low_cpu_mem_usage=True,
-            trust_remote_code=True,
-        ).to(dev)
+        if load_in_4bit:
+            if dev.type != "cuda":
+                raise RuntimeError("OpenVLA 4-bit load needs CUDA")
+            self._model = self._load_4bit(checkpoint)
+        else:
+            self._model = self._load_bf16(checkpoint).to(dev)
         self._model.eval()
+
+    def _load_bf16(self, checkpoint: str):
+        last_error: Exception | None = None
+        for attn in (_select_attn(), "sdpa", "eager"):
+            try:
+                return AutoModelForVision2Seq.from_pretrained(
+                    checkpoint,
+                    attn_implementation=attn,
+                    torch_dtype=torch.bfloat16,
+                    low_cpu_mem_usage=True,
+                    trust_remote_code=True,
+                )
+            except Exception as exc:
+                last_error = exc
+        if last_error is None:
+            raise RuntimeError("OpenVLA bf16 load failed")
+        raise last_error
+
+    def _load_4bit(self, checkpoint: str):
+        try:
+            from transformers import BitsAndBytesConfig
+        except ImportError as exc:
+            raise ImportError(
+                "bitsandbytes and a recent transformers are required for 4-bit OpenVLA"
+            ) from exc
+        quant = BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_compute_dtype=torch.bfloat16,
+            bnb_4bit_use_double_quant=True,
+            bnb_4bit_quant_type="nf4",
+        )
+        last_error: Exception | None = None
+        for attn in (_select_attn(), "sdpa", "eager"):
+            try:
+                return AutoModelForVision2Seq.from_pretrained(
+                    checkpoint,
+                    quantization_config=quant,
+                    attn_implementation=attn,
+                    low_cpu_mem_usage=True,
+                    trust_remote_code=True,
+                    device_map="auto",
+                )
+            except Exception as exc:
+                last_error = exc
+        if last_error is None:
+            raise RuntimeError("OpenVLA 4-bit load failed")
+        raise last_error
 
     def reset(self) -> None:
         pass  # stateless per-step inference
@@ -115,9 +179,11 @@ class OpenVLAAdapter(PolicyAdapter):
             self._device, dtype=torch.bfloat16
         )
         with torch.no_grad():
-            action_tokens = self._model.predict_action(**inputs)
+            action_tokens = self._model.predict_action(
+                **inputs, **predict_action_kwargs()
+            )
 
-        raw = action_tokens.cpu().float().numpy().flatten()
+        raw = action_vector(action_tokens)
         result = np.zeros(9, dtype=np.float32)
         result[: min(7, len(raw))] = raw[:7]
         return result
