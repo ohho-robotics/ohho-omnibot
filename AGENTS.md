@@ -20,3 +20,21 @@ ROS node and mux naming (`policy_node`, arm mode `policy` | `rl_arm`, LeRobot `m
 ## Boundary with closed OhhO OS (since 21 Nov 2026)
 
 This repository stays Apache-2.0 and public. OhhO OS after the `last-apache-2.0` tag, OhhO Planning, OhhO Fleet and OhhO Verified are proprietary. Never copy, vendor or bundle their code, binaries or models here. Talk to OhhO OS only through public interfaces (documented ROS 2 topics/services/actions, and the `ohho` CLI/API of `ohho-os` 1.1.2, Apache-2.0). Outside contributions need a DCO sign-off (`git commit -s`); see CONTRIBUTING.md.
+
+## Agent tooling (ECC and Graphify)
+
+This repository includes a project-local ECC Cursor adapter under `.cursor/` and advisory Graphify config. After a fresh clone, install local tools and optionally build the knowledge graph:
+
+```bash
+./scripts/setup-agent-tools.sh
+```
+
+Windows:
+
+```powershell
+.\scripts\setup-agent-tools.ps1
+```
+
+Graphify is optional. If the `graphify` CLI is on your PATH and `graphify-out/graph.json` exists, you may use `graphify query`, `graphify path`, or `graphify explain` for codebase questions. If Graphify is not installed, use the normal repo tools. Do not fail a task because Graphify is missing. The generated `graphify-out/` directory is gitignored.
+
+See [docs/agent-tools.md](docs/agent-tools.md).

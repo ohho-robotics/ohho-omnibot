@@ -1,0 +1,9 @@
+# Local-only ECC installer output. The committed adapter is agents/, rules/,
+# hooks (if present), and ecc-install-state.json.
+skills/
+commands/
+mcp-configs/
+mcp.json
+scripts/
+.agents/
+ecc-agent-data.json

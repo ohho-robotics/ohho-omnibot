@@ -17,6 +17,9 @@ rosbag2_*/
 # Browser desktop shared folder (docker compose up desktop)
 omnibot-shared/
 
+# generated knowledge graph (local only)
+graphify-out/
+
 # Machine-local Bazel startup flags (see user.bazelrc.example).
 /user.bazelrc
 

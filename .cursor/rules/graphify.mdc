@@ -1,0 +1,17 @@
+---
+description: Advisory Graphify knowledge-graph guidance
+alwaysApply: true
+---
+
+This repository may have a Graphify knowledge graph at `graphify-out/`.
+
+Graphify is optional. Use it when the `graphify` CLI is available and `graphify-out/graph.json` exists:
+
+- `graphify query "<question>"` for a scoped subgraph
+- `graphify path "<A>" "<B>"` for a dependency path
+- `graphify explain "<concept>"` for a focused concept
+- Read `graphify-out/GRAPH_REPORT.md` or `graphify-out/wiki/index.md` only for broad architecture review
+
+If Graphify is not installed, or the graph has not been built, continue with the normal repo tools (read, search, grep). Do not fail a task because Graphify is missing. Do not treat Graphify output as mandatory or as a substitute for reading the code you are changing.
+
+After local code changes, `graphify update .` can refresh the graph when the CLI is available (AST-only for code). `graphify-out/` is gitignored.
