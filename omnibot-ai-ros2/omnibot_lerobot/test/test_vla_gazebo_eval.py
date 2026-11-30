@@ -468,6 +468,82 @@ def test_return_to_teleop_failure_is_logged(tmp_path, monkeypatch):
     assert document["final_policy_enabled"] is True
 
 
+def test_failed_stop_stays_engaged_and_abort_retries(tmp_path, monkeypatch):
+    node = _eval_node(tmp_path, monkeypatch)
+    calls = {"n": 0}
+
+    def flaky():
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("mux down")
+        return VlaGazeboEval._return_to_teleop(node)
+
+    node._return_to_teleop = flaky
+    node._enable_policy()
+    node._control_mode = "vla"
+    node._enable_state = True
+    note = node._stop_policy()
+    assert calls["n"] == 1
+    assert node._policy_engaged is True
+    assert "mux down" in note
+    assert "return to teleop failed" in note
+
+    node._abort_after_stop("later abort")
+    assert calls["n"] >= 2
+    assert node._policy_engaged is False
+    _stop_indexes(node._published)
+    document = _log(tmp_path)
+    assert validate_eval_log(document) == []
+    assert document["final_control_mode"] == "teleop"
+    assert document["final_policy_enabled"] is False
+    assert "later abort" in document["notes"]
+
+
+def test_unconfirmed_stop_stays_engaged(tmp_path, monkeypatch):
+    node = _eval_node(tmp_path, monkeypatch)
+
+    def silent():
+        return node._control_mode, node._enable_state
+
+    node._enable_policy()
+    node._control_mode = "vla"
+    node._enable_state = True
+    node._return_to_teleop = silent
+    note = node._stop_policy(force=True)
+    assert node._policy_engaged is True
+    assert "control='vla'" in note
+    assert "policy_enabled=True" in note
+
+
+def test_permanent_stop_failure_is_not_a_clean_run(tmp_path, monkeypatch):
+    node = _eval_node(tmp_path, monkeypatch)
+
+    def trial(_index, _seed):
+        node._enable_policy()
+        node._control_mode = "vla"
+        node._enable_state = True
+        return _row()
+
+    def boom():
+        raise RuntimeError("mux down")
+
+    node._run_trial = trial
+    node._return_to_teleop = boom
+    code = node.run_eval()
+    assert code != 0
+    assert node._policy_engaged is True
+    document = _log(tmp_path)
+    assert validate_eval_log(document) == []
+    assert document["run_status"] != "ran"
+    assert document["claims_task_success"] is False
+    assert "return to teleop failed" in document["notes"]
+    assert "mux down" in document["notes"]
+    assert document["final_control_mode"] == "vla"
+    assert document["final_policy_enabled"] is True
+    assert "control='vla'" in document["notes"]
+    assert "policy_enabled=True" in document["notes"]
+
+
 def test_not_run_log_keeps_reported_final_state():
     document = make_eval_document(
         task="pick up the cube and place it in the bin",
