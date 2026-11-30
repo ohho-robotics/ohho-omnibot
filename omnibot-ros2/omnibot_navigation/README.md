@@ -18,7 +18,8 @@ Nav2 stack with `slam_toolbox` 2-D SLAM and an optional RTAB-Map + OctoMap
 ```
 omnibot_navigation/
 ??? config/
-?   ??? nav2_params.yaml          # Nav2 parameters (DWB, holonomic; velocity caps match the driver)
+?   ??? nav2_params.yaml          # Real-robot Nav2 parameters (DWB, holonomic; velocity caps match the driver)
+?   ??? nav2_sim_overrides.yaml   # Gazebo-only deltas merged by sim_navigation.launch.py
 ?   ??? robot_localization.yaml   # EKF state estimation
 ?   ??? slam_toolbox_params.yaml  # 2-D SLAM
 ?   ??? rtabmap_params.yaml       # RTAB-Map 3-D RGB-D SLAM
@@ -141,6 +142,17 @@ Do not use it in simulation; use `sim_navigation.launch.py` plus `go_to_waypoint
 Goal tolerance: Nav2's goal checker uses 0.15 m and 0.20 rad
 (`general_goal_checker` in `config/nav2_params.yaml`). The scenario test also
 checks the final ground-truth pose against `/odom` within 0.30 m and 0.50 rad.
+That pose is the sample from the moment Nav2 reports the result. The harness
+then commands zero `/cmd_vel`. It does not loosen those limits.
+
+`sim_navigation.launch.py` deep-merges
+[`config/nav2_sim_overrides.yaml`](config/nav2_sim_overrides.yaml) onto
+`nav2_params.yaml` for Gazebo only: longer BT action timeouts, a progress
+checker that does not trip during the final approach, and lower AMCL odometry
+noise. Velocity caps and the real-robot file stay as they are.
+`go_to_waypoint.py` waits until AMCL has a pose and both costmaps have data,
+then waits two seconds of sim time before the goal. If Nav2 aborts that goal
+before the base has moved, it retries once and logs `NAV_RETRY`.
 
 ### 2-D SLAM only
 
@@ -166,7 +178,10 @@ sensor + `ros_gz_bridge` provide the same topics). See the file header of
 
 - **`nav2_params.yaml`** — velocity caps (0.20 m/s, 1.0 m/s² accel) and
   `min_vel_x: -0.20` match the Yahboom driver's clamp/ramp limiter. AMCL uses
-  the `OmnidirectionalMotionModel`.
+  the `OmnidirectionalMotionModel`. This is the real-robot file.
+- **`nav2_sim_overrides.yaml`** — simulation-only deltas merged by
+  `sim_navigation.launch.py`. It does not change those velocity caps or the
+  0.15 m / 0.20 rad goal checker.
 - **`robot_localization.yaml`** — EKF fuses wheel odom as velocities only and
   the IMU as differential orientation + angular velocity (linear accel
   disabled). It is the single `odom→base_link` TF broadcaster, so the driver

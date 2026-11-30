@@ -101,6 +101,71 @@ def test_no_sim_unfriendly_defaults(nav2):
     assert nav2["bt_navigator"]["ros__parameters"]["enable_groot_monitoring"] is False
 
 
+def test_sim_overrides_do_not_change_speed_or_goal_limits(nav2):
+    """Gazebo merges nav2_sim_overrides.yaml. The real-robot limits stay put."""
+    launch_dir = str(PACKAGE / "launch")
+    sys.path.insert(0, launch_dir)
+    from nav2_sim_params import merge_nav2_params, write_merged_params
+
+    overrides = _yaml(CONFIG / "nav2_sim_overrides.yaml")
+    merged = merge_nav2_params(nav2, overrides)
+
+    real_ctrl = nav2["controller_server"]["ros__parameters"]
+    sim_ctrl = merged["controller_server"]["ros__parameters"]
+    for key in (
+        "max_vel_x",
+        "max_vel_y",
+        "min_vel_x",
+        "min_vel_y",
+        "max_vel_theta",
+        "acc_lim_x",
+        "acc_lim_y",
+        "xy_goal_tolerance",
+    ):
+        assert sim_ctrl["FollowPath"][key] == real_ctrl["FollowPath"][key]
+    assert sim_ctrl["general_goal_checker"] == real_ctrl["general_goal_checker"]
+    assert sim_ctrl["general_goal_checker"]["xy_goal_tolerance"] == 0.15
+    assert sim_ctrl["general_goal_checker"]["yaw_goal_tolerance"] == 0.20
+    smoother = "velocity_smoother"
+    assert merged[smoother]["ros__parameters"]["max_velocity"] == nav2[smoother]["ros__parameters"]["max_velocity"]
+    assert merged[smoother]["ros__parameters"]["max_accel"] == nav2[smoother]["ros__parameters"]["max_accel"]
+    assert merged[smoother]["ros__parameters"]["max_velocity"][0] <= 0.20 + 1e-9
+
+    # The shared file keeps the hardware values. Only the merged sim copy changes.
+    assert real_ctrl["failure_tolerance"] == 0.3
+    assert real_ctrl["progress_checker"]["required_movement_radius"] == 0.5
+    assert real_ctrl["progress_checker"]["movement_time_allowance"] == 10.0
+    assert nav2["bt_navigator"]["ros__parameters"]["default_server_timeout"] == 20
+    assert nav2["amcl"]["ros__parameters"]["alpha1"] == 0.2
+
+    sim_progress = sim_ctrl["progress_checker"]
+    assert sim_progress["plugin"] == "nav2_controller::SimpleProgressChecker"
+    assert sim_progress["required_movement_radius"] == 0.15
+    assert sim_progress["movement_time_allowance"] == 25.0
+    assert sim_ctrl["failure_tolerance"] == 1.0
+    sim_bt = merged["bt_navigator"]["ros__parameters"]
+    assert sim_bt["default_server_timeout"] == 2000
+    assert "default_cancel_timeout" not in sim_bt
+    for name in ("alpha1", "alpha2", "alpha3", "alpha4", "alpha5"):
+        assert merged["amcl"]["ros__parameters"][name] == 0.02
+
+    written = write_merged_params(
+        str(CONFIG / "nav2_params.yaml"),
+        str(CONFIG / "nav2_sim_overrides.yaml"),
+    )
+    try:
+        reloaded = _yaml(Path(written))
+    finally:
+        Path(written).unlink(missing_ok=True)
+    footprint = reloaded["local_costmap"]["local_costmap"]["ros__parameters"]["footprint"]
+    assert "0.15" in footprint and "0.14" in footprint
+    assert reloaded["bt_navigator"]["ros__parameters"]["default_server_timeout"] == 2000
+
+    launch = (PACKAGE / "launch" / "sim_navigation.launch.py").read_text(encoding="utf-8")
+    assert "nav2_sim_overrides.yaml" in launch
+    assert "write_merged_params" in launch
+
+
 # -- slam_toolbox ---------------------------------------------------------------
 
 

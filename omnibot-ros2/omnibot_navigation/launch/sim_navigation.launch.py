@@ -11,14 +11,20 @@ Starts, all on the Gazebo clock:
   - nav2_map_server on maps/apartment.yaml and AMCL, started at the spawn pose
   - the Nav2 stack from autonomous_navigation.launch.py (DWB, NavFn, BT)
 
-It reuses config/nav2_params.yaml. Two keys are rewritten for the sim:
-`yaml_filename` (the map) and `observation_sources` (lidar only: the sim has no
-depth point cloud). Named goals live in config/waypoints.yaml.
+It starts from config/nav2_params.yaml (the real-robot file) and deep-merges
+config/nav2_sim_overrides.yaml (BT timeouts, progress checker, AMCL noise).
+Two further keys are rewritten for every sim run: `yaml_filename` (the map)
+and `observation_sources` (lidar only: the sim has no depth point cloud).
+Named goals live in config/waypoints.yaml. Velocity caps are not changed.
 """
 
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
 from ament_index_python.packages import get_package_share_directory
+from nav2_sim_params import write_merged_params
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
 from launch.launch_description_sources import PythonLaunchDescriptionSource
@@ -38,9 +44,11 @@ def _launch(context, *args, **kwargs):
 
     map_yaml = LaunchConfiguration("map").perform(context)
     params_file = LaunchConfiguration("params_file").perform(context)
+    overrides = os.path.join(nav, "config", "nav2_sim_overrides.yaml")
+    merged_params = write_merged_params(params_file, overrides)
 
     sim_params = RewrittenYaml(
-        source_file=params_file,
+        source_file=merged_params,
         param_rewrites={
             "use_sim_time": "true",
             "yaml_filename": map_yaml,
@@ -177,6 +185,7 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "params_file",
                 default_value=os.path.join(nav, "config", "nav2_params.yaml"),
+                description="Real-robot Nav2 params. nav2_sim_overrides.yaml is merged on top.",
             ),
             DeclareLaunchArgument("initial_x", default_value=str(DEFAULT_INITIAL_POSE["x"])),
             DeclareLaunchArgument("initial_y", default_value=str(DEFAULT_INITIAL_POSE["y"])),

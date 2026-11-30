@@ -31,6 +31,7 @@ install(PROGRAMS
 # Importable helpers that the scripts above load from their own directory.
 install(FILES
   scripts/waypoint_loader.py
+  scripts/nav_goal_policy.py
   scripts/regression_scenario_loader.py
   scripts/summarize_nav_results.py
   scripts/aggregate_nav_results.py
@@ -50,6 +51,7 @@ if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_waypoints test/test_waypoints.py TIMEOUT 60)
   ament_add_pytest_test(test_nav_assets test/test_nav_assets.py TIMEOUT 60)
+  ament_add_pytest_test(test_nav_goal_policy test/test_nav_goal_policy.py TIMEOUT 60)
   ament_add_pytest_test(test_nav_results test/test_nav_results.py TIMEOUT 60)
   ament_add_pytest_test(test_regression_scenarios test/test_regression_scenarios.py TIMEOUT 60)
   ament_add_pytest_test(test_aggregate_nav_results test/test_aggregate_nav_results.py TIMEOUT 60)

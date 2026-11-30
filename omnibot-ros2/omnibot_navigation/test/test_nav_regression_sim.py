@@ -85,7 +85,7 @@ class TestNavRegressionScenario(unittest.TestCase):
     def test_reaches_goal_from_scenario_start(self):
         self.assertTrue(
             self.node.wait_until_ready(360.0),
-            "sim, TF map->base_link, or Nav2 lifecycle did not become ready in 360 s",
+            "sim, TF, AMCL, costmaps, or Nav2 lifecycle did not become ready in 360 s",
         )
         spawn_script = SCRIPTS / "spawn_regression_obstacle.py"
         status = subprocess.run(

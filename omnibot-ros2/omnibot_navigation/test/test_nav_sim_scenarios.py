@@ -12,8 +12,9 @@ Pass criteria, all required:
   2. The final ground-truth pose (/odom, exact in the planar sim) is within
      0.30 m and 0.50 rad of the waypoint in config/waypoints.yaml.
 Nav2's own goal checker is tighter (config/nav2_params.yaml
-general_goal_checker: 0.20 m, 0.30 rad); the 0.30 m / 0.50 rad check is the
-tolerance this test enforces independently of Nav2's estimate.
+general_goal_checker: 0.15 m, 0.20 rad); the 0.30 m / 0.50 rad check is the
+tolerance this test enforces independently of Nav2's estimate. The pose is
+the /odom sample from the moment Nav2 reports the result.
 
 OMNIBOT_NAV_RESULTS_FILE, if set, gets one JSON line appended per run.
 Needs ROS 2 Jazzy + Gazebo Harmonic; the CMake target is only registered when
@@ -86,7 +87,7 @@ class TestNavScenario(unittest.TestCase):
 
         self.assertTrue(
             self.node.wait_until_ready(360.0),
-            "sim, TF map->base_link, or Nav2 lifecycle did not become ready in 360 s",
+            "sim, TF, AMCL, costmaps, or Nav2 lifecycle did not become ready in 360 s",
         )
         truth = self.node.ground_truth()
         self.assertIsNotNone(truth, "no /odom before the goal was sent")
