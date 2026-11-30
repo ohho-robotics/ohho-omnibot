@@ -125,72 +125,96 @@ def test_capability_params_are_kept_and_linear_cap_stays_capped():
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 GOLDEN_PATH = FIXTURES / "omnibot.descriptor.golden.json"
 
-# Runtime-only list fields where the robot's own descriptor legitimately
-# carries more than the ohho-sdk golden pins. The drift test below still
-# requires every golden entry to appear verbatim in the assembled descriptor;
-# only extra robot-side entries are tolerated. Anything not listed here must
-# match the golden exactly.
-_GOLDEN_LIST_ALLOWLIST = {
-    # The golden pins the front RGB feed; OmniBot also streams wrist, depth
-    # and BEV images on the real robot and in sim.
-    "topics.images": "extra robot camera topics",
-    # The golden pins the front camera; the robot descriptor also lists the
-    # wrist, depth and BEV cameras.
-    "cameras": "extra robot cameras",
-    # The golden pins the calibrated tag 0 (docs/apriltags.md); the robot
-    # descriptor publishes the full nominal mount set (ids 0, 1, 2) that the
-    # URDF and the print/mesh pipeline are generated from.
-    "apriltags": "extra nominal mount tags",
+# The golden is ohho-os robot_descriptor("omnibot") with telemetry.kind real.
+# See fixtures/omnibot.descriptor.golden.SOURCE.md. A launch may publish that
+# same document with kind sim. No other field is filled in at runtime.
+_RUNTIME_ONLY_FIELDS = {
+    "telemetry.kind": "launch sets sim or real; the golden is the real document",
 }
 
 
-def _diff_against_golden(golden, actual, path, mismatches):
-    """Collect field-by-field differences between golden and assembled doc."""
+def _diff_against_golden(golden, actual, path, mismatches, allow=None):
+    """Collect field-by-field differences. Paths in ``allow`` are runtime-only."""
+    if allow is None:
+        allow = _RUNTIME_ONLY_FIELDS
     where = path or "descriptor"
-    if isinstance(golden, dict):
-        if not isinstance(actual, dict):
+    if path in allow:
+        return
+    if isinstance(golden, dict) or isinstance(actual, dict):
+        if not isinstance(golden, dict) or not isinstance(actual, dict):
             mismatches.append(f"{where}: expected an object, got {actual!r}")
             return
-        for key, want in golden.items():
+        for key in sorted(set(golden) | set(actual)):
             child = f"{path}.{key}" if path else key
             if key not in actual:
                 mismatches.append(f"{child}: missing from the assembled descriptor")
-                continue
-            _diff_against_golden(want, actual[key], child, mismatches)
+            elif key not in golden:
+                mismatches.append(f"{child}: not in the ohho-os descriptor")
+            else:
+                _diff_against_golden(
+                    golden[key], actual[key], child, mismatches, allow
+                )
         return
-    if isinstance(golden, list):
-        if not isinstance(actual, list):
+    if isinstance(golden, list) or isinstance(actual, list):
+        if not isinstance(golden, list) or not isinstance(actual, list):
             mismatches.append(f"{where}: expected a list, got {actual!r}")
             return
-        if path in _GOLDEN_LIST_ALLOWLIST:
-            for index, want in enumerate(golden):
-                if want not in actual:
-                    mismatches.append(
-                        f"{where}[{index}]: golden entry {want!r} is not "
-                        "in the assembled descriptor"
-                    )
-            return
-        if golden != actual:
-            mismatches.append(f"{where}: golden {golden!r} != assembled {actual!r}")
+        if len(golden) != len(actual):
+            mismatches.append(f"{where}: length {len(golden)} != {len(actual)}")
+        for index, (want, got) in enumerate(zip(golden, actual)):
+            _diff_against_golden(want, got, f"{where}[{index}]", mismatches, allow)
         return
     if golden != actual:
         mismatches.append(f"{where}: golden {golden!r} != assembled {actual!r}")
 
 
-def test_assembled_descriptor_matches_sdk_golden():
-    """Drift test against the vendored ohho-sdk golden descriptor.
+def _golden():
+    return json.loads(GOLDEN_PATH.read_text(encoding="utf-8"))
 
-    Fixture origin: fixtures/omnibot.descriptor.golden.SOURCE.md. Every golden
-    field must be present and equal in the assembled robot_descriptor.yaml;
-    only the documented runtime-only list fields in _GOLDEN_LIST_ALLOWLIST may
-    carry extra robot-side entries, and the golden entries themselves must
-    still appear verbatim.
+
+def test_assembled_descriptor_matches_ohho_os_golden():
+    """Drift test against the vendored ohho-os OmniBot descriptor.
+
+    Fixture origin: fixtures/omnibot.descriptor.golden.SOURCE.md. The assembled
+    robot_descriptor.yaml must match that document field by field. The only
+    documented runtime-only field is telemetry.kind, and the real document
+    matches with that allowance closed.
     """
-    golden = json.loads(GOLDEN_PATH.read_text(encoding="utf-8"))
+    golden = _golden()
     doc = load_descriptor_yaml(YAML_PATH)
     mismatches = []
     _diff_against_golden(golden, doc, "", mismatches)
     assert mismatches == []
+    closed = []
+    _diff_against_golden(golden, doc, "", closed, allow=())
+    assert closed == []
+
+
+def test_sim_kind_is_the_only_runtime_difference():
+    golden = _golden()
+    sim = load_descriptor_yaml(YAML_PATH, kind="sim")
+    allowed = []
+    _diff_against_golden(golden, sim, "", allowed)
+    assert allowed == []
+    strict = []
+    _diff_against_golden(golden, sim, "", strict, allow=())
+    assert strict == ["telemetry.kind: golden 'real' != assembled 'sim'"]
+
+
+def test_descriptor_drift_is_reported():
+    golden = _golden()
+    dropped = load_descriptor_yaml(YAML_PATH)
+    dropped["apriltags"] = dropped["apriltags"][:1]
+    tag_drift = []
+    _diff_against_golden(golden, dropped, "", tag_drift)
+    assert any(item.startswith("apriltags:") for item in tag_drift)
+    shifted = load_descriptor_yaml(YAML_PATH)
+    shifted["capability_params"]["base.drive"]["max_vx"] = 0.1
+    param_drift = []
+    _diff_against_golden(golden, shifted, "", param_drift)
+    assert param_drift == [
+        "capability_params.base.drive.max_vx: golden 0.2 != assembled 0.1"
+    ]
 
 
 def test_drive_cap_above_hard_cap_is_refused():

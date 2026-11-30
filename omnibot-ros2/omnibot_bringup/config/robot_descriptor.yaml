@@ -6,6 +6,8 @@
 # This file must not be used to raise that clip.
 # Joint ranges match omnibot_arm arm_params.yaml and ohho-os OMNIBOT_PROFILE.
 # AprilTag poses are nominal CAD (docs/apriltags.md), not a measured calibration.
+# This file and ohho-os robot_descriptor("omnibot") are the same document.
+# telemetry.kind is the only field a launch may change (sim or real).
 
 v: "1.0.0"
 id: omnibot
