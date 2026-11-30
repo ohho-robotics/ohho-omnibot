@@ -19,8 +19,13 @@ jobs:
         with:
           persist-credentials: false
 
+      # The self-hosted runner has no global npm; fetch the Bazelisk binary instead.
       - name: Install Bazelisk
-        run: npm install -g @bazel/bazelisk
+        run: |
+          mkdir -p "$RUNNER_TEMP/bazelisk"
+          curl -fsSL -o "$RUNNER_TEMP/bazelisk/bazelisk" https://github.com/bazelbuild/bazelisk/releases/download/v1.25.0/bazelisk-linux-amd64
+          chmod +x "$RUNNER_TEMP/bazelisk/bazelisk"
+          echo "$RUNNER_TEMP/bazelisk" >> "$GITHUB_PATH"
 
       - name: bazel test //...
         run: bazelisk test //...
