@@ -8,8 +8,8 @@
 #   /camera/base/bev/image_raw    synthetic top-down camera on base_link
 #   /sim/chase_cam/image_raw      fixed chase camera behind base_link
 #
-# Once web_video_server is up (port the web_video_server port):
-#   http://<host>:the web_video_server port/stream?topic=/sim/chase_cam/image_raw
+# Once web_video_server is up (<web_video_server port>):
+#   http://<host>:<web_video_server port>/stream?topic=/sim/chase_cam/image_raw
 ---
 - ros_topic_name: "/camera/wrist/image_raw"
   gz_topic_name: "/camera/wrist/image_raw"

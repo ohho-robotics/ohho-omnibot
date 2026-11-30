@@ -102,7 +102,7 @@ def connectivity(gateway, gateway_launch_exists, rosbridge, video):
     """Who starts rosbridge and web_video_server.
 
     The gateway snippet, when it is installed and gateway is true, owns
-    both servers so port the rosbridge port is claimed once. A missing snippet does not
+    both servers so <rosbridge port> is claimed once. A missing snippet does not
     turn the bind into 0.0.0.0; the sim profile still starts the servers.
     """
     gateway_on = truthy(gateway)

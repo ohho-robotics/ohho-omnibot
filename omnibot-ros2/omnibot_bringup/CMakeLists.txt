@@ -165,10 +165,19 @@ install(FILES
   DESTINATION lib/${PROJECT_NAME}
 )
 
-# Install launch files (including master/ subfolder)
+# Install launch files (including master/ subfolder).
+# ohho_ports.py ships beside them. An installed share directory does not
+# contain the repo vendor/ohho_ports tree, and every launch file loads
+# that sibling copy.
 install(DIRECTORY
   launch
   DESTINATION share/${PROJECT_NAME}
+  PATTERN "__pycache__" EXCLUDE
+  PATTERN "*.pyc" EXCLUDE
+)
+install(FILES
+  launch/ohho_ports.py
+  DESTINATION share/${PROJECT_NAME}/launch
 )
 
 # Install config files

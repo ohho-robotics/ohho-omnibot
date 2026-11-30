@@ -3,7 +3,7 @@
 #
 # Services:
 #   sim       — Gazebo Harmonic + Nav2 apartment navigation demo
-#   foxglove  — Foxglove bridge (ws://localhost:the foxglove port)
+#   foxglove  — Foxglove bridge (ws://localhost:<foxglove port>)
 #   desktop   — browser desktop: Gazebo GUI + RViz streamed with noVNC to
 #               http://localhost:6080 (profile "desktop", see docker/README.md)
 #
@@ -12,7 +12,7 @@
 #   docker compose up -d desktop        # then open http://localhost:6080
 #
 # Visualise:
-#   Open https://app.foxglove.dev -> Connect to ws://localhost:the foxglove port
+#   Open https://app.foxglove.dev -> Connect to ws://localhost:<foxglove port>
 #   Import layout: omnibot-digital-twin/configs/foxglove/omnibot_layout.json
 
 x-ros-base: &ros-base
