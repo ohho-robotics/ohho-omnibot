@@ -27,13 +27,13 @@ sim_cameras.launch.py. That adds, at 960x540 and 30 Hz:
     /sim/chase_cam/image_raw      chase camera fixed behind base_link
 
 and their camera_info topics. `video:=true` (the default) starts
-web_video_server on port the web_video_server port, bound to rosbridge_address. The chase
-view is http://<host>:the web_video_server port/stream?topic=/sim/chase_cam/image_raw.
+web_video_server on <web_video_server port>, bound to rosbridge_address. The chase
+view is http://<host>:<web_video_server port>/stream?topic=/sim/chase_cam/image_raw.
 `vr:=false` (the default, including sim-smoke) does not start that
 server and keeps the minimal front camera. This flag does not start
 teleop_safety, the muxes, or the Feetech driver.
 
-`rosbridge:=true` (the default) also starts rosbridge_websocket on port the rosbridge port
+`rosbridge:=true` (the default) also starts rosbridge_websocket on <rosbridge port>
 bound to 127.0.0.1 so a browser on this machine can drive this stack.
 `rosbridge_address:=0.0.0.0` exposes it on the network without authentication.
 The sim-smoke test passes `rosbridge:=false` and does not start rosbridge.

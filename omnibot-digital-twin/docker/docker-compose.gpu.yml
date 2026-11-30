@@ -7,7 +7,7 @@
 #
 # sim-vr runs sim_vr.launch.py: apartment world, vr:=true, gui:=false.
 # gui:=false keeps Gazebo's `-s --headless-rendering` flag, which is Ogre2
-# EGL rather than a window. Ports the rosbridge port (rosbridge) and the web_video_server port (web_video_server)
+# EGL rather than a window. <rosbridge port> (rosbridge) and <web_video_server port> (web_video_server)
 # are published on 127.0.0.1 only. This file does not use host networking,
 # because host mode would ignore that bind and expose the sockets on every
 # interface.

@@ -2,6 +2,8 @@
 *.sh text eol=lf
 # Sourced by scripts/net_env.sh. CRLF makes bash treat `then` as a different word.
 omnibot-ros2/omnibot_bringup/config/ros_domain.env text eol=lf
+# Vendored ohho-os descriptor. Must stay LF and byte-identical to the source vector.
+omnibot-ros2/omnibot_bringup/test/fixtures/omnibot.descriptor.golden.json text eol=lf
 
 # Saved slam_toolbox map: byte-exact, no diffs.
 omnibot-ros2/omnibot_navigation/maps/*.pgm binary

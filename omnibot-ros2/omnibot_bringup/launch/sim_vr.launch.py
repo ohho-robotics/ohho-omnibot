@@ -23,7 +23,7 @@ It includes sim.launch.py once, with:
 gui:=false keeps `-s --headless-rendering` in sim.launch.py. On the GPU
 compose file that path is Ogre2 EGL (the NVIDIA vendor library), not a
 window and not llvmpipe. vr:=true is the wrist, BEV, and chase cameras
-at 960x540 and 30 Hz, plus web_video_server on port the web_video_server port.
+at 960x540 and 30 Hz, plus web_video_server on <web_video_server port>.
 The include above passes arm:=true, so arm_sim_driver starts inside
 sim.launch.py. The arm:= argument on this file also includes
 omnibot_arm/launch/sim_arm.launch.py when it is installed. That file
@@ -31,7 +31,7 @@ mirrors /arm/joint_commands/out onto /arm/joint_states and does not start
 arm_sim_driver itself.
 
 rosbridge and web_video_server bind 0.0.0.0 inside the container so
-Docker can forward the rosbridge port and the web_video_server port. Those sockets are not authenticated.
+Docker can forward <rosbridge port> and <web_video_server port>. Those sockets are not authenticated.
 The compose file publishes them on 127.0.0.1 only. sim.launch.py itself
 still defaults rosbridge_address to 127.0.0.1.
 

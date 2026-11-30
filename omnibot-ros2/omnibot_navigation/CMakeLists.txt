@@ -8,12 +8,20 @@ endif()
 # find dependencies
 find_package(ament_cmake REQUIRED)
 
-# Install launch files and config
+# Install launch files and config. ohho_ports.py is installed with launch/
+# so sim_navigation.launch.py can load it from the share directory, which
+# does not contain vendor/ohho_ports.
 install(DIRECTORY
   launch
   config
   maps
   DESTINATION share/${PROJECT_NAME}/
+  PATTERN "__pycache__" EXCLUDE
+  PATTERN "*.pyc" EXCLUDE
+)
+install(FILES
+  launch/ohho_ports.py
+  DESTINATION share/${PROJECT_NAME}/launch
 )
 
 # Install Python scripts so they are discoverable as ROS 2 executables

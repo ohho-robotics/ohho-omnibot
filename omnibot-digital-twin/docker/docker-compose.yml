@@ -3,7 +3,7 @@
 #
 # Services:
 #   sim       — Gazebo Harmonic (headless) + Nav2 apartment navigation demo
-#   foxglove  — Foxglove bridge (ws://localhost:the foxglove port)
+#   foxglove  — Foxglove bridge (ws://localhost:<foxglove port>)
 #
 # Usage (from the repo root):
 #   docker compose -f omnibot-digital-twin/docker/docker-compose.yml up sim
@@ -11,7 +11,7 @@
 #   docker compose up sim
 #
 # Visualise:
-#   Open https://app.foxglove.dev -> Connect to ws://localhost:the foxglove port
+#   Open https://app.foxglove.dev -> Connect to ws://localhost:<foxglove port>
 #   Import layout: omnibot-digital-twin/configs/foxglove/omnibot_layout.json
 
 x-ros-base: &ros-base

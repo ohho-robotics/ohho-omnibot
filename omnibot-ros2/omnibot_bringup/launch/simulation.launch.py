@@ -200,7 +200,7 @@ def generate_launch_description():
     )
 
     # ── 9a. web_video_server — MJPEG stream for Android CameraView ──────────────
-    # Android MjpegView connects to http://<ip>:the web_video_server port/stream?topic=/camera/image_raw
+    # Android MjpegView connects to http://<ip>:<web_video_server port>/stream?topic=/camera/image_raw
     # This node must be running for the camera feed to appear in the Android app.
     web_video_server = Node(
         package="web_video_server",
@@ -211,7 +211,7 @@ def generate_launch_description():
         condition=IfCondition(LaunchConfiguration("rosbridge")),
     )
 
-    # ── 9. ROSBridge — WebSocket on port the rosbridge port (Android app + web clients) ────
+    # ── 9. ROSBridge — WebSocket on <rosbridge port> (Android app + web clients) ────
     rosbridge = Node(
         package="rosbridge_server",
         executable="rosbridge_websocket",
@@ -221,8 +221,8 @@ def generate_launch_description():
         condition=IfCondition(LaunchConfiguration("rosbridge")),
     )
 
-    # ── 10. Foxglove bridge — WebSocket on port the foxglove port (browser visualisation) ──
-    # Open https://app.foxglove.dev → Connect → ws://localhost:the foxglove port
+    # ── 10. Foxglove bridge — WebSocket on <foxglove port> (browser visualisation) ──
+    # Open https://app.foxglove.dev → Connect → ws://localhost:<foxglove port>
     foxglove_bridge = Node(
         package="foxglove_bridge",
         executable="foxglove_bridge",

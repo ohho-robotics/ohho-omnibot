@@ -67,7 +67,10 @@
     "heartbeat": "/ohho/heartbeat",
     "telemetry": "/ohho/telemetry",
     "images": [
-      "/camera/front/image_raw"
+      "/camera/front/image_raw",
+      "/camera/wrist/image_raw",
+      "/camera/depth/image_raw",
+      "/camera/bev/image_raw"
     ]
   },
   "cameras": [
@@ -76,6 +79,24 @@
       "kind": "rgb",
       "frame": "front_camera_link",
       "topic": "/camera/front/image_raw"
+    },
+    {
+      "name": "wrist",
+      "kind": "rgb",
+      "frame": "wrist_camera_link",
+      "topic": "/camera/wrist/image_raw"
+    },
+    {
+      "name": "depth",
+      "kind": "depth",
+      "frame": "depth_camera_optical_frame",
+      "topic": "/camera/depth/image_raw"
+    },
+    {
+      "name": "bev",
+      "kind": "bev",
+      "frame": "bev_frame",
+      "topic": "/camera/bev/image_raw"
     }
   ],
   "urdf_url": "package://omnibot_description/urdf/omnibot.urdf.xacro",
@@ -92,6 +113,50 @@
         0.0,
         0.0,
         0.0,
+        0.0,
+        -0.707106781,
+        -0.707106781,
+        0.208355339,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "id": 1,
+      "size": 0.08,
+      "T_tag_base": [
+        0.0,
+        -0.707106781,
+        0.707106781,
+        -0.092144661,
+        -1.0,
+        0.0,
+        0.0,
+        -0.07,
+        0.0,
+        -0.707106781,
+        -0.707106781,
+        0.208355339,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "id": 2,
+      "size": 0.08,
+      "T_tag_base": [
+        -1.0,
+        0.0,
+        0.0,
+        -0.078,
+        0.0,
+        0.707106781,
+        -0.707106781,
+        0.079855339,
         0.0,
         -0.707106781,
         -0.707106781,

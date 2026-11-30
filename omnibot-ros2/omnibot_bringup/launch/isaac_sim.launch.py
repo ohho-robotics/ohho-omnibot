@@ -173,7 +173,7 @@ def generate_launch_description():
     )
 
     # ── 5. Foxglove bridge — browser-based live monitoring ───────────────────
-    # Open https://app.foxglove.dev → Connect → ws://localhost:the foxglove port
+    # Open https://app.foxglove.dev → Connect → ws://localhost:<foxglove port>
     foxglove_bridge = Node(
         package="foxglove_bridge",
         executable="foxglove_bridge",

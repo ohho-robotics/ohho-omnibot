@@ -1,4 +1,4 @@
-# Topics bridged by sim.launch.py. rosbridge_websocket on port the rosbridge port is started
+# Topics bridged by sim.launch.py. rosbridge_websocket on <rosbridge port> is started
 # by that launch only when rosbridge:=true (the default). This file does not
 # start rosbridge_server. The smoke test passes rosbridge:=false.
 #

@@ -351,7 +351,7 @@ def generate_launch_description():
     )
 
     # ── Foxglove bridge — browser-based live monitoring ───────────────────────
-    # Open https://app.foxglove.dev → Connect → ws://<robot-ip>:the foxglove port
+    # Open https://app.foxglove.dev → Connect → ws://<robot-ip>:<foxglove port>
     # Shows: 3D model, camera feeds, map, costmap, arm joints, mission status.
     # Disable with: hybrid_robot.launch.py use_foxglove:=false
     foxglove_node = Node(

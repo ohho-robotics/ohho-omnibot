@@ -8,8 +8,8 @@ Starts:
   3. astra_camera_node (astra_pro profile) (Orbbec Astra Pro — RGB + depth via ros2_astra_camera)
   4. depthimage_to_laserscan        (depth → /scan for SLAM)
   5. bev_stitcher_node              (4 base cams → /camera/base/bev/image_raw)
-  6. foxglove_bridge                (ws://pi-ip:the foxglove port — workstation browser viewer)
-  7. web_video_server               (http://pi-ip:the web_video_server port — low-latency MJPEG browser viewer)
+  6. foxglove_bridge                (ws://pi-ip:<foxglove port> — workstation browser viewer)
+  7. web_video_server               (http://pi-ip:<web_video_server port> — low-latency MJPEG browser viewer)
   8. rviz2                          (optional — default false; run viewer on workstation)
 
 Run on Pi (all cameras active):
@@ -35,10 +35,10 @@ warning instead of failing the launch. Build ros2_astra_camera from source
 when the depth camera is required.
 
 View streams in browser (workstation):
-    http://pi-ip:the web_video_server port                                         — topic index
-    http://pi-ip:the web_video_server port/stream?topic=/camera/base/bev/image_raw — BEV (fused)
-    http://pi-ip:the web_video_server port/stream?topic=/camera/wrist/image_raw    — wrist
-    http://pi-ip:the web_video_server port/stream?topic=/camera/depth/image_raw    — depth
+    http://pi-ip:<web_video_server port>                                         — topic index
+    http://pi-ip:<web_video_server port>/stream?topic=/camera/base/bev/image_raw — BEV (fused)
+    http://pi-ip:<web_video_server port>/stream?topic=/camera/wrist/image_raw    — wrist
+    http://pi-ip:<web_video_server port>/stream?topic=/camera/depth/image_raw    — depth
 
 View outputs via Foxglove (workstation):
     ros2 launch omnibot_bringup perception_viewer.launch.py
@@ -312,8 +312,8 @@ def generate_launch_description():
     )
 
     # ── 7. Foxglove bridge — browser / workstation viewer ─────────────────────
-    # Open https://app.foxglove.dev → Connect → ws://<pi-ip>:the foxglove port
-    # Delayed 4 s so port the foxglove port is guaranteed free after a restart.
+    # Open https://app.foxglove.dev → Connect → ws://<pi-ip>:<foxglove port>
+    # Delayed 4 s so <foxglove port> is guaranteed free after a restart.
     foxglove_bridge = TimerAction(
         period=4.0,
         actions=[
@@ -329,7 +329,7 @@ def generate_launch_description():
     )
 
     # ── 8. web_video_server — low-latency MJPEG browser viewer ──────────────────
-    # Open http://<pi-ip>:the web_video_server port to see a topic index, or stream directly:
+    # Open http://<pi-ip>:<web_video_server port> to see a topic index, or stream directly:
     #   /stream?topic=/camera/base/bev/image_raw
     #   /stream?topic=/camera/wrist/image_raw
     #   /stream?topic=/camera/depth/image_raw
