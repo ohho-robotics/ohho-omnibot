@@ -1,5 +1,7 @@
 package com.varunvaidhiya.robotcontrol.data.remote
 
+import ohho.ports.OhhoPorts
+
 import com.google.gson.Gson
 import com.varunvaidhiya.robotcontrol.data.models.LogEntry
 import com.varunvaidhiya.robotcontrol.data.models.LokiQueryResult
@@ -17,7 +19,7 @@ class LokiApi @Inject constructor(
     private val okHttpClient: OkHttpClient,
     private val gson: Gson
 ) {
-    private fun baseUrl(ip: String) = "http://$ip:3100"
+    private fun baseUrl(ip: String) = "http://$ip:${OhhoPorts.LOKI}"
 
     /** Fetch the last [limit] log lines matching [logql] as a one-shot HTTP call. */
     fun queryRange(
@@ -41,7 +43,7 @@ class LokiApi @Inject constructor(
      */
     fun tailFlow(ip: String, logql: String): Flow<LogEntry> = callbackFlow {
         val encoded = java.net.URLEncoder.encode(logql, "UTF-8")
-        val wsUrl = "ws://$ip:3100/loki/api/v1/tail?query=$encoded&limit=20"
+        val wsUrl = "ws://$ip:${OhhoPorts.LOKI}/loki/api/v1/tail?query=$encoded&limit=20"
         val ws = okHttpClient.newWebSocket(
             Request.Builder().url(wsUrl).build(),
             object : WebSocketListener() {

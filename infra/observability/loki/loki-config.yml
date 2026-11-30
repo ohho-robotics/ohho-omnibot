@@ -1,7 +1,6 @@
 auth_enabled: false
 
 server:
-  http_listen_port: 3100
   grpc_listen_port: 9096
 
 common:
@@ -25,9 +24,6 @@ schema_config:
       index:
         prefix: index_
         period: 24h
-
-ruler:
-  alertmanager_url: http://localhost:9093
 
 analytics:
   reporting_enabled: false

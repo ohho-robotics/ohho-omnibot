@@ -1,5 +1,7 @@
 package com.varunvaidhiya.robotcontrol.data.remote
 
+import ohho.ports.OhhoPorts
+
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.varunvaidhiya.robotcontrol.data.models.AmAlert
@@ -15,7 +17,7 @@ class AlertManagerApi @Inject constructor(
     private val okHttpClient: OkHttpClient,
     private val gson: Gson
 ) {
-    private fun baseUrl(ip: String) = "http://$ip:9093"
+    private fun baseUrl(ip: String) = "http://$ip:${OhhoPorts.ALERTMANAGER}"
 
     fun getAlerts(ip: String): List<AmAlert> = runCatching {
         val url = "${baseUrl(ip)}/api/v2/alerts"

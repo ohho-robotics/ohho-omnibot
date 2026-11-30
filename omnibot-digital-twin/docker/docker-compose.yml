@@ -3,7 +3,7 @@
 #
 # Services:
 #   sim       — Gazebo Harmonic (headless) + Nav2 apartment navigation demo
-#   foxglove  — Foxglove bridge (ws://localhost:8765)
+#   foxglove  — Foxglove bridge (ws://localhost:the foxglove port)
 #
 # Usage (from the repo root):
 #   docker compose -f omnibot-digital-twin/docker/docker-compose.yml up sim
@@ -11,7 +11,7 @@
 #   docker compose up sim
 #
 # Visualise:
-#   Open https://app.foxglove.dev -> Connect to ws://localhost:8765
+#   Open https://app.foxglove.dev -> Connect to ws://localhost:the foxglove port
 #   Import layout: omnibot-digital-twin/configs/foxglove/omnibot_layout.json
 
 x-ros-base: &ros-base
@@ -54,7 +54,7 @@ services:
           route:=kitchen
       "
     ports:
-      - "9090:9090"
+      - "${OHHO_PORT_ROSBRIDGE}:${OHHO_PORT_ROSBRIDGE}"
 
   # ── Foxglove bridge (browser visualisation) ────────────────────────────────
   foxglove:
@@ -67,7 +67,7 @@ services:
         if [ -f install/setup.bash ] && [ ! install/setup.bash -ef /opt/omnibot/install/setup.bash ]; then source install/setup.bash; fi &&
         sleep 4 &&
         ros2 run foxglove_bridge foxglove_bridge
-          --ros-args -p port:=8765 -p address:=0.0.0.0
+          --ros-args -p port:=${OHHO_PORT_FOXGLOVE} -p address:=0.0.0.0
       "
     ports:
-      - "8765:8765"
+      - "${OHHO_PORT_FOXGLOVE}:${OHHO_PORT_FOXGLOVE}"

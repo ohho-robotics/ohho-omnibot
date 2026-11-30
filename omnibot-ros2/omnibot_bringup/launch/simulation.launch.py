@@ -8,6 +8,30 @@ from launch_ros.descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
 import os
 
+def _load_ohho_ports():
+    """Load the vendored ohho-sdk port registry (ohho.ports/v1)."""
+    import importlib.util
+    from pathlib import Path
+
+    anchor = Path(__file__).resolve()
+    candidates = []
+    for parent in (anchor.parent, *anchor.parents):
+        candidates.append(parent / "ohho_ports.py")
+        candidates.append(parent / "vendor" / "ohho_ports" / "__init__.py")
+    for path in candidates:
+        if not path.is_file() or path.resolve() == anchor:
+            continue
+        spec = importlib.util.spec_from_file_location("ohho_ports_vendor", path)
+        if spec is None or spec.loader is None:
+            continue
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    raise ImportError("vendored ohho_ports was not found next to this file")
+
+
+_PORTS = _load_ohho_ports()
+
 
 def generate_launch_description():
     pkg_ros_gz_sim = FindPackageShare(package="ros_gz_sim").find("ros_gz_sim")
@@ -43,13 +67,13 @@ def generate_launch_description():
     rosbridge_arg = DeclareLaunchArgument(
         "rosbridge",
         default_value="true",
-        description="Launch ROSBridge on port 9090 (needed for Android app)",
+        description=f"Launch ROSBridge on port {_PORTS.ROSBRIDGE} (needed for Android app)",
     )
 
     foxglove_arg = DeclareLaunchArgument(
         "foxglove",
         default_value="true",
-        description="Launch Foxglove bridge on ws://localhost:8765",
+        description=f"Launch Foxglove bridge on ws://localhost:{_PORTS.FOXGLOVE}",
     )
 
     world_arg = DeclareLaunchArgument(
@@ -176,35 +200,35 @@ def generate_launch_description():
     )
 
     # ── 9a. web_video_server — MJPEG stream for Android CameraView ──────────────
-    # Android MjpegView connects to http://<ip>:8080/stream?topic=/camera/image_raw
+    # Android MjpegView connects to http://<ip>:the web_video_server port/stream?topic=/camera/image_raw
     # This node must be running for the camera feed to appear in the Android app.
     web_video_server = Node(
         package="web_video_server",
         executable="web_video_server",
         name="web_video_server",
         output="screen",
-        parameters=[{"port": 8080, "use_sim_time": True}],
+        parameters=[{"port": _PORTS.WEB_VIDEO_SERVER, "use_sim_time": True}],
         condition=IfCondition(LaunchConfiguration("rosbridge")),
     )
 
-    # ── 9. ROSBridge — WebSocket on port 9090 (Android app + web clients) ────
+    # ── 9. ROSBridge — WebSocket on port the rosbridge port (Android app + web clients) ────
     rosbridge = Node(
         package="rosbridge_server",
         executable="rosbridge_websocket",
         name="rosbridge_websocket",
         output="screen",
-        parameters=[{"port": 9090}],
+        parameters=[{"port": _PORTS.ROSBRIDGE}],
         condition=IfCondition(LaunchConfiguration("rosbridge")),
     )
 
-    # ── 10. Foxglove bridge — WebSocket on port 8765 (browser visualisation) ──
-    # Open https://app.foxglove.dev → Connect → ws://localhost:8765
+    # ── 10. Foxglove bridge — WebSocket on port the foxglove port (browser visualisation) ──
+    # Open https://app.foxglove.dev → Connect → ws://localhost:the foxglove port
     foxglove_bridge = Node(
         package="foxglove_bridge",
         executable="foxglove_bridge",
         name="foxglove_bridge",
         output="screen",
-        parameters=[{"port": 8765, "address": "0.0.0.0"}],
+        parameters=[{"port": _PORTS.FOXGLOVE, "address": "0.0.0.0"}],
         condition=IfCondition(LaunchConfiguration("foxglove")),
     )
 

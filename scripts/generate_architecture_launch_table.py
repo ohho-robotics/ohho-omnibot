@@ -273,8 +273,8 @@ flowchart TB
     WEB["Browser / Foxglove"]
   end
   subgraph connectivity["Bridges"]
-    RB["rosbridge :9090"]
-    FG["foxglove :8765"]
+    RB["rosbridge"]
+    FG["foxglove"]
     WVS["web_video_server"]
   end
   subgraph routing["Control routing"]

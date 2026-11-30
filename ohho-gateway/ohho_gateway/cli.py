@@ -19,9 +19,33 @@ from ohho_gateway.errors import ConfigError
 from ohho_gateway.server import create_app
 from ohho_gateway.tls import TlsMaterial, ensure_certificate, server_ssl_context
 
+def _load_ohho_ports():
+    """Load the vendored ohho-sdk port registry (ohho.ports/v1)."""
+    import importlib.util
+    from pathlib import Path
+
+    anchor = Path(__file__).resolve()
+    candidates = []
+    for parent in (anchor.parent, *anchor.parents):
+        candidates.append(parent / "ohho_ports.py")
+        candidates.append(parent / "vendor" / "ohho_ports" / "__init__.py")
+    for path in candidates:
+        if not path.is_file() or path.resolve() == anchor:
+            continue
+        spec = importlib.util.spec_from_file_location("ohho_ports_vendor", path)
+        if spec is None or spec.loader is None:
+            continue
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    raise ImportError("vendored ohho_ports was not found next to this file")
+
+
+_PORTS = _load_ohho_ports()
+
 ENV_TOKEN = "OHHO_GATEWAY_TOKEN"
 DEFAULT_BIND = "0.0.0.0"
-DEFAULT_PORT = 8443
+DEFAULT_PORT = _PORTS.GATEWAY
 DEFAULT_PLAIN_HOST = "127.0.0.1"
 DEFAULT_PLAIN_PORT = 9080
 
@@ -115,9 +139,9 @@ def _parse(argv: list[str] | None) -> Settings:
         default="",
         help="File containing the bearer token. Overrides the generated pairing code.",
     )
-    parser.add_argument("--rosbridge", default="ws://127.0.0.1:9090")
-    parser.add_argument("--video", default="http://127.0.0.1:8080")
-    parser.add_argument("--foxglove", default="ws://127.0.0.1:8765")
+    parser.add_argument("--rosbridge", default=f"ws://127.0.0.1:{_PORTS.ROSBRIDGE}")
+    parser.add_argument("--video", default=f"http://127.0.0.1:{_PORTS.WEB_VIDEO_SERVER}")
+    parser.add_argument("--foxglove", default=f"ws://127.0.0.1:{_PORTS.FOXGLOVE}")
     parser.add_argument(
         "--webrtc",
         default="",
@@ -125,7 +149,7 @@ def _parse(argv: list[str] | None) -> Settings:
     )
     args = parser.parse_args(argv)
     for name, value in (("port", args.port), ("plain-port", args.plain_port)):
-        # 0 lets the kernel pick an ephemeral port (tests). Operators use 8443/9080.
+        # 0 lets the kernel pick an ephemeral port (tests). Operators use the gateway TLS port or plain port 9080.
         if value < 0 or value > 65535:
             raise ConfigError(f"{name} must be between 0 and 65535")
     state_dir = Path(args.state_dir).expanduser() if args.state_dir else default_state_dir()

@@ -30,7 +30,7 @@ What this starts (in order):
   │  arm_cmd_mux             routes teleop/policy/rl_arm → arm driver         │
   │  mission_planner         parses /mission/command → Nav2 + VLA goals       │
   ├─ CONNECTIVITY ──────────────────────────────────────────────────────────┤
-  │  ohho-gateway            wss://pi-ip:8443 (token + TLS; default)         │
+  │  ohho-gateway            wss://pi-ip:the gateway port (token + TLS; default)         │
   │  foxglove / web_video / rosbridge bind 127.0.0.1 behind that gateway     │
   └─────────────────────────────────────────────────────────────────────────┘
 
@@ -90,6 +90,30 @@ from launch.substitutions import Command, LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.descriptions import ParameterValue
 from omnibot_hybrid.optional_package import PackageAvailable, optional_include_launch
+
+def _load_ohho_ports():
+    """Load the vendored ohho-sdk port registry (ohho.ports/v1)."""
+    import importlib.util
+    from pathlib import Path
+
+    anchor = Path(__file__).resolve()
+    candidates = []
+    for parent in (anchor.parent, *anchor.parents):
+        candidates.append(parent / "ohho_ports.py")
+        candidates.append(parent / "vendor" / "ohho_ports" / "__init__.py")
+    for path in candidates:
+        if not path.is_file() or path.resolve() == anchor:
+            continue
+        spec = importlib.util.spec_from_file_location("ohho_ports_vendor", path)
+        if spec is None or spec.loader is None:
+            continue
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    raise ImportError("vendored ohho_ports was not found next to this file")
+
+
+_PORTS = _load_ohho_ports()
 
 
 def _cell_dds_actions():
@@ -168,17 +192,17 @@ def generate_launch_description():
     declare_foxglove = DeclareLaunchArgument(
         "foxglove",
         default_value="true",
-        description="foxglove on port 8765. Loopback only when gateway:=true; LAN clients use ohho-gateway.",
+        description=f"foxglove on port {_PORTS.FOXGLOVE}. Loopback only when gateway:=true; LAN clients use ohho-gateway.",
     )
     declare_web_video = DeclareLaunchArgument(
         "web_video",
         default_value="true",
-        description="web_video_server on port 8080. Loopback only when gateway:=true; LAN clients use ohho-gateway.",
+        description=f"web_video_server on port {_PORTS.WEB_VIDEO_SERVER}. Loopback only when gateway:=true; LAN clients use ohho-gateway.",
     )
     declare_rosbridge = DeclareLaunchArgument(
         "rosbridge",
         default_value="true",
-        description="rosbridge on port 9090. Loopback only when gateway:=true; LAN clients use ohho-gateway.",
+        description=f"rosbridge on port {_PORTS.ROSBRIDGE}. Loopback only when gateway:=true; LAN clients use ohho-gateway.",
     )
     # OHH-196: authenticated gateway is the default. gateway:=false is insecure.
     declare_gateway = DeclareLaunchArgument(

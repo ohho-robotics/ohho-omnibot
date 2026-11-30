@@ -27,13 +27,13 @@ sim_cameras.launch.py. That adds, at 960x540 and 30 Hz:
     /sim/chase_cam/image_raw      chase camera fixed behind base_link
 
 and their camera_info topics. `video:=true` (the default) starts
-web_video_server on port 8080, bound to rosbridge_address. The chase
-view is http://<host>:8080/stream?topic=/sim/chase_cam/image_raw.
+web_video_server on port the web_video_server port, bound to rosbridge_address. The chase
+view is http://<host>:the web_video_server port/stream?topic=/sim/chase_cam/image_raw.
 `vr:=false` (the default, including sim-smoke) does not start that
 server and keeps the minimal front camera. This flag does not start
 teleop_safety, the muxes, or the Feetech driver.
 
-`rosbridge:=true` (the default) also starts rosbridge_websocket on port 9090
+`rosbridge:=true` (the default) also starts rosbridge_websocket on port the rosbridge port
 bound to 127.0.0.1 so a browser on this machine can drive this stack.
 `rosbridge_address:=0.0.0.0` exposes it on the network without authentication.
 The sim-smoke test passes `rosbridge:=false` and does not start rosbridge.
@@ -103,6 +103,30 @@ from launch.substitutions import Command, LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
+
+def _load_ohho_ports():
+    """Load the vendored ohho-sdk port registry (ohho.ports/v1)."""
+    import importlib.util
+    from pathlib import Path
+
+    anchor = Path(__file__).resolve()
+    candidates = []
+    for parent in (anchor.parent, *anchor.parents):
+        candidates.append(parent / "ohho_ports.py")
+        candidates.append(parent / "vendor" / "ohho_ports" / "__init__.py")
+    for path in candidates:
+        if not path.is_file() or path.resolve() == anchor:
+            continue
+        spec = importlib.util.spec_from_file_location("ohho_ports_vendor", path)
+        if spec is None or spec.loader is None:
+            continue
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    raise ImportError("vendored ohho_ports was not found next to this file")
+
+
+_PORTS = _load_ohho_ports()
 
 
 def _enabled(value):
@@ -350,7 +374,7 @@ def _launch_sim(context, *args, **kwargs):
                 executable="rosbridge_websocket",
                 name="rosbridge_websocket",
                 output="screen",
-                parameters=[{"port": 9090, "address": address}],
+                parameters=[{"port": _PORTS.ROSBRIDGE, "address": address}],
             )
         )
     # Default off. The apartment SDF is not modified.
@@ -512,7 +536,7 @@ def generate_launch_description():
                 "rosbridge",
                 default_value="true",
                 description=(
-                    "Start rosbridge_websocket on port 9090, bound to "
+                    f"Start rosbridge_websocket on port {_PORTS.ROSBRIDGE}, bound to "
                     "rosbridge_address (127.0.0.1 by default). "
                     "The sim-smoke test sets this false."
                 ),
@@ -578,7 +602,7 @@ def generate_launch_description():
                 "video",
                 default_value="true",
                 description=(
-                    "When vr:=true, start web_video_server on port 8080. "
+                    f"When vr:=true, start web_video_server on port {_PORTS.WEB_VIDEO_SERVER}. "
                     "Ignored when vr:=false. "
                     "Chase stream: /stream?topic=/sim/chase_cam/image_raw."
                 ),

@@ -4,7 +4,7 @@ datasources:
   - name: Prometheus
     type: prometheus
     access: proxy
-    url: http://prometheus:9090
+    url: $PROMETHEUS_URL
     isDefault: true
     editable: false
     jsonData:
@@ -13,6 +13,6 @@ datasources:
   - name: Loki
     type: loki
     access: proxy
-    url: http://loki:3100
+    url: $LOKI_URL
     isDefault: false
     editable: false

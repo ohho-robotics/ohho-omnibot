@@ -11,9 +11,7 @@ safety:
   heartbeat_timeout_ms: 300
 
 ports:
-  rosbridge: 9090
-  web_video: 8080
-  foxglove: 8765
+  # Numeric ports are the vendored ohho-sdk registry. bind stays loopback.
   bind: 127.0.0.1
 
 telemetry_hz: 20

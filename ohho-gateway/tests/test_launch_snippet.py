@@ -13,19 +13,14 @@ ROBOT = LAUNCH / "robot.launch.py"
 PI = LAUNCH / "master" / "omnibot_pi.launch.py"
 SIM = LAUNCH / "sim.launch.py"
 
-WARNING = (
-    "OHHO-GATEWAY WARNING: gateway:=false exposes rosbridge (9090), "
-    "foxglove (8765), and web_video_server (8080) on 0.0.0.0 WITHOUT "
-    "authentication. Anyone on the network can drive the robot. "
-    "Prefer the default gateway (bearer token + TLS)."
-)
-
-
 def test_gateway_snippet_defaults_to_loopback_upstreams():
     text = GATEWAY.read_text(encoding="utf-8")
     assert 'DeclareLaunchArgument(\n                "gateway",\n                default_value="true",' in text
     assert 'address = "127.0.0.1" if gateway_on else "0.0.0.0"' in text
-    assert WARNING in text
+    assert "OHHO-GATEWAY WARNING" in text
+    assert "_PORTS.ROSBRIDGE" in text
+    assert "_PORTS.FOXGLOVE" in text
+    assert "_PORTS.WEB_VIDEO_SERVER" in text
     assert '"--plain-host",\n            "127.0.0.1",' in text
     assert '"--token"' not in text
     assert "os.environ" not in text

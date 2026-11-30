@@ -11,6 +11,30 @@ from __future__ import annotations
 
 import os
 
+def _load_ohho_ports():
+    """Load the vendored ohho-sdk port registry (ohho.ports/v1)."""
+    import importlib.util
+    from pathlib import Path
+
+    anchor = Path(__file__).resolve()
+    candidates = []
+    for parent in (anchor.parent, *anchor.parents):
+        candidates.append(parent / "ohho_ports.py")
+        candidates.append(parent / "vendor" / "ohho_ports" / "__init__.py")
+    for path in candidates:
+        if not path.is_file() or path.resolve() == anchor:
+            continue
+        spec = importlib.util.spec_from_file_location("ohho_ports_vendor", path)
+        if spec is None or spec.loader is None:
+            continue
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    raise ImportError("vendored ohho_ports was not found next to this file")
+
+
+_PORTS = _load_ohho_ports()
+
 try:
     import yaml
 except ImportError as exc:  # pragma: no cover - CI installs PyYAML
@@ -20,9 +44,9 @@ except ImportError as exc:  # pragma: no cover - CI installs PyYAML
 CONTRACT_FILENAME = "vr_topic_contract.yaml"
 
 REQUIRED_PORTS = {
-    "rosbridge": 9090,
-    "web_video": 8080,
-    "foxglove": 8765,
+    "rosbridge": _PORTS.ROSBRIDGE,
+    "web_video": _PORTS.WEB_VIDEO_SERVER,
+    "foxglove": _PORTS.FOXGLOVE,
     "bind": "127.0.0.1",
 }
 
@@ -156,11 +180,12 @@ def load_vr_contract(path):
     if safety.get("heartbeat_timeout_ms") != 300:
         raise RuntimeError("VR contract heartbeat timeout must stay 300 ms")
 
-    ports = _require_mapping(data.get("ports"), "ports")
+    raw_ports = data.get("ports") or {}
+    raw_ports = _require_mapping(raw_ports, "ports")
     for key, expected in REQUIRED_PORTS.items():
-        if ports.get(key) != expected:
+        if key in raw_ports and raw_ports.get(key) != expected:
             raise RuntimeError(
-                f"VR contract ports.{key} must stay {expected}, got {ports.get(key)!r}"
+                f"VR contract ports.{key} must stay {expected}, got {raw_ports.get(key)!r}"
             )
 
     if data.get("telemetry_hz") != 20:

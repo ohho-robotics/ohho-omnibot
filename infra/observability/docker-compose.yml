@@ -4,17 +4,19 @@ services:
     container_name: omnibot_prometheus
     restart: unless-stopped
     ports:
-      - "9090:9090"
+      - "${OHHO_PORT_PROMETHEUS}:${OHHO_PORT_PROMETHEUS}"
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus_data:/prometheus
+      - ../../vendor/ohho_ports/observability:/etc/ohho-ports:ro
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.path=/prometheus"
       - "--web.console.libraries=/usr/share/prometheus/console_libraries"
       - "--web.console.templates=/usr/share/prometheus/consoles"
       - "--web.enable-lifecycle"
+      - "--web.listen-address=:${OHHO_PORT_PROMETHEUS}"
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
@@ -29,6 +31,8 @@ services:
       - GF_SECURITY_ADMIN_PASSWORD=admin
       - GF_USERS_ALLOW_SIGN_UP=false
       - GF_LOG_LEVEL=info
+      - PROMETHEUS_URL=http://prometheus:${OHHO_PORT_PROMETHEUS}
+      - LOKI_URL=http://loki:${OHHO_PORT_LOKI}
     volumes:
       - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
       - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
@@ -42,22 +46,26 @@ services:
     container_name: omnibot_loki
     restart: unless-stopped
     ports:
-      - "3100:3100"
+      - "${OHHO_PORT_LOKI}:${OHHO_PORT_LOKI}"
     volumes:
       - ./loki/loki-config.yml:/etc/loki/local-config.yaml:ro
       - loki_data:/loki
-    command: -config.file=/etc/loki/local-config.yaml
+    command:
+      - -config.file=/etc/loki/local-config.yaml
+      - -server.http-listen-port=${OHHO_PORT_LOKI}
+      - -ruler.alertmanager-url=http://127.0.0.1:${OHHO_PORT_ALERTMANAGER}
 
   node_exporter:
     image: prom/node-exporter:v1.8.2
     container_name: omnibot_node_exporter
     restart: unless-stopped
     ports:
-      - "9100:9100"
+      - "${OHHO_PORT_METRICS_EXPORTER}:${OHHO_PORT_METRICS_EXPORTER}"
     command:
       - "--path.procfs=/host/proc"
       - "--path.sysfs=/host/sys"
       - "--path.rootfs=/rootfs"
+      - "--web.listen-address=:${OHHO_PORT_METRICS_EXPORTER}"
     volumes:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro

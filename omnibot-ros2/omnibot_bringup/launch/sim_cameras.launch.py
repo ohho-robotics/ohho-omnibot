@@ -9,12 +9,12 @@ does not spawn a second robot.
 
     ros2 launch omnibot_bringup sim.launch.py world:=apartment vr:=true
 
-Streams, once web_video_server is listening (video:=true, port 8080):
+Streams, once web_video_server is listening (video:=true, port the web_video_server port):
 
-    http://<host>:8080/stream?topic=/sim/chase_cam/image_raw
-    http://<host>:8080/stream?topic=/camera/front/image_raw
-    http://<host>:8080/stream?topic=/camera/wrist/image_raw
-    http://<host>:8080/stream?topic=/camera/base/bev/image_raw
+    http://<host>:the web_video_server port/stream?topic=/sim/chase_cam/image_raw
+    http://<host>:the web_video_server port/stream?topic=/camera/front/image_raw
+    http://<host>:the web_video_server port/stream?topic=/camera/wrist/image_raw
+    http://<host>:the web_video_server port/stream?topic=/camera/base/bev/image_raw
 
 The bind address is `address` (sim.launch.py passes rosbridge_address,
 which defaults to 127.0.0.1). A non-loopback address exposes the
@@ -23,7 +23,7 @@ streams without authentication.
 The sim VR profile on ohh-198 includes this file again when
 cameras:=extra. Include it once. A second include starts another
 parameter_bridge and, when video is true, another web_video_server
-on port 8080.
+on port the web_video_server port.
 
 GPU: sensors are always_on, so Gazebo renders them even with no
 client. web_video_server encodes a topic only while a client is
@@ -39,6 +39,30 @@ from launch.actions import DeclareLaunchArgument, LogInfo, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
+
+def _load_ohho_ports():
+    """Load the vendored ohho-sdk port registry (ohho.ports/v1)."""
+    import importlib.util
+    from pathlib import Path
+
+    anchor = Path(__file__).resolve()
+    candidates = []
+    for parent in (anchor.parent, *anchor.parents):
+        candidates.append(parent / "ohho_ports.py")
+        candidates.append(parent / "vendor" / "ohho_ports" / "__init__.py")
+    for path in candidates:
+        if not path.is_file() or path.resolve() == anchor:
+            continue
+        spec = importlib.util.spec_from_file_location("ohho_ports_vendor", path)
+        if spec is None or spec.loader is None:
+            continue
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    raise ImportError("vendored ohho_ports was not found next to this file")
+
+
+_PORTS = _load_ohho_ports()
 
 
 def _load_support():
@@ -100,7 +124,7 @@ def generate_launch_description():
                 "video",
                 default_value="true",
                 description=(
-                    "Start web_video_server on port 8080. "
+                    f"Start web_video_server on port {_PORTS.WEB_VIDEO_SERVER}. "
                     "Chase stream: /stream?topic=/sim/chase_cam/image_raw."
                 ),
             ),

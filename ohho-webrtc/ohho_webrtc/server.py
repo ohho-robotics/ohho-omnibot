@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Loopback HTTP and WebSocket server.
 
-OHH-196 forwards ``wss://<host>:8443/webrtc/signaling`` to this process with
+OHH-196 forwards ``wss://<host>:the gateway port/webrtc/signaling`` to this process with
 the ``/webrtc`` prefix removed, so the socket here is ``/signaling``. The same
 port serves the browser test page at ``/``. Point the gateway at it with
 ``ohho-gateway --webrtc http://127.0.0.1:<port>``.

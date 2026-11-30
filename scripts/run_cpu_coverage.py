@@ -51,6 +51,7 @@ def main() -> int:
         "infra/observability/tests",
         "scripts/test_architecture_launch_table.py",
         "scripts/tests",
+        "tests/test_ports_registry.py",
     ]
     if (
         _run(

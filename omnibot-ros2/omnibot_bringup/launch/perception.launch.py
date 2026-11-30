@@ -8,8 +8,8 @@ Starts:
   3. astra_camera_node (astra_pro profile) (Orbbec Astra Pro — RGB + depth via ros2_astra_camera)
   4. depthimage_to_laserscan        (depth → /scan for SLAM)
   5. bev_stitcher_node              (4 base cams → /camera/base/bev/image_raw)
-  6. foxglove_bridge                (ws://pi-ip:8765 — workstation browser viewer)
-  7. web_video_server               (http://pi-ip:8080 — low-latency MJPEG browser viewer)
+  6. foxglove_bridge                (ws://pi-ip:the foxglove port — workstation browser viewer)
+  7. web_video_server               (http://pi-ip:the web_video_server port — low-latency MJPEG browser viewer)
   8. rviz2                          (optional — default false; run viewer on workstation)
 
 Run on Pi (all cameras active):
@@ -35,10 +35,10 @@ warning instead of failing the launch. Build ros2_astra_camera from source
 when the depth camera is required.
 
 View streams in browser (workstation):
-    http://pi-ip:8080                                         — topic index
-    http://pi-ip:8080/stream?topic=/camera/base/bev/image_raw — BEV (fused)
-    http://pi-ip:8080/stream?topic=/camera/wrist/image_raw    — wrist
-    http://pi-ip:8080/stream?topic=/camera/depth/image_raw    — depth
+    http://pi-ip:the web_video_server port                                         — topic index
+    http://pi-ip:the web_video_server port/stream?topic=/camera/base/bev/image_raw — BEV (fused)
+    http://pi-ip:the web_video_server port/stream?topic=/camera/wrist/image_raw    — wrist
+    http://pi-ip:the web_video_server port/stream?topic=/camera/depth/image_raw    — depth
 
 View outputs via Foxglove (workstation):
     ros2 launch omnibot_bringup perception_viewer.launch.py
@@ -54,6 +54,30 @@ from launch.substitutions import Command, LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.descriptions import ParameterValue
 from omnibot_hybrid.optional_package import PackageAvailable, optional_include_launch
+
+def _load_ohho_ports():
+    """Load the vendored ohho-sdk port registry (ohho.ports/v1)."""
+    import importlib.util
+    from pathlib import Path
+
+    anchor = Path(__file__).resolve()
+    candidates = []
+    for parent in (anchor.parent, *anchor.parents):
+        candidates.append(parent / "ohho_ports.py")
+        candidates.append(parent / "vendor" / "ohho_ports" / "__init__.py")
+    for path in candidates:
+        if not path.is_file() or path.resolve() == anchor:
+            continue
+        spec = importlib.util.spec_from_file_location("ohho_ports_vendor", path)
+        if spec is None or spec.loader is None:
+            continue
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    raise ImportError("vendored ohho_ports was not found next to this file")
+
+
+_PORTS = _load_ohho_ports()
 
 
 def generate_launch_description():
@@ -74,12 +98,12 @@ def generate_launch_description():
     declare_foxglove = DeclareLaunchArgument(
         "foxglove",
         default_value="true",
-        description="Foxglove WebSocket bridge (ws://pi-ip:8765)",
+        description=f"Foxglove WebSocket bridge (ws://pi-ip:{_PORTS.FOXGLOVE})",
     )
     declare_web_video = DeclareLaunchArgument(
         "web_video",
         default_value="true",
-        description="web_video_server MJPEG streams (http://pi-ip:8080)",
+        description=f"web_video_server MJPEG streams (http://pi-ip:{_PORTS.WEB_VIDEO_SERVER})",
     )
     declare_depth_camera = DeclareLaunchArgument(
         "depth_camera",
@@ -288,8 +312,8 @@ def generate_launch_description():
     )
 
     # ── 7. Foxglove bridge — browser / workstation viewer ─────────────────────
-    # Open https://app.foxglove.dev → Connect → ws://<pi-ip>:8765
-    # Delayed 4 s so port 8765 is guaranteed free after a restart.
+    # Open https://app.foxglove.dev → Connect → ws://<pi-ip>:the foxglove port
+    # Delayed 4 s so port the foxglove port is guaranteed free after a restart.
     foxglove_bridge = TimerAction(
         period=4.0,
         actions=[
@@ -299,13 +323,13 @@ def generate_launch_description():
                 name="foxglove_bridge",
                 output="screen",
                 condition=IfCondition(LaunchConfiguration("foxglove")),
-                parameters=[{"port": 8765, "address": "0.0.0.0"}],
+                parameters=[{"port": _PORTS.FOXGLOVE, "address": "0.0.0.0"}],
             )
         ],
     )
 
     # ── 8. web_video_server — low-latency MJPEG browser viewer ──────────────────
-    # Open http://<pi-ip>:8080 to see a topic index, or stream directly:
+    # Open http://<pi-ip>:the web_video_server port to see a topic index, or stream directly:
     #   /stream?topic=/camera/base/bev/image_raw
     #   /stream?topic=/camera/wrist/image_raw
     #   /stream?topic=/camera/depth/image_raw
@@ -319,7 +343,7 @@ def generate_launch_description():
                 name="web_video_server",
                 output="screen",
                 condition=IfCondition(LaunchConfiguration("web_video")),
-                parameters=[{"port": 8080, "address": "0.0.0.0"}],
+                parameters=[{"port": _PORTS.WEB_VIDEO_SERVER, "address": "0.0.0.0"}],
             )
         ],
     )
