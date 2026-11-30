@@ -1,0 +1,2369 @@
+{
+  "schema_version": "sim_mission_run.v1",
+  "issue": "OHH-588",
+  "sim_only": true,
+  "git_sha": "286bac33265be3662fec420b8d75daf3cc8dca92",
+  "timestamp_utc": "2026-11-30T06:31:35Z",
+  "world": "apartment",
+  "model_type": "smolvla",
+  "checkpoint": "lerobot/smolvla_base",
+  "device": "cuda",
+  "gpu_name": "NVIDIA GeForce RTX 5060 Ti",
+  "torch_version": "2.11.0+cu128",
+  "lerobot_version": "0.4.1",
+  "budgets_s": {
+    "nav": 90.0,
+    "vla": 45.0,
+    "ready": 2400.0
+  },
+  "graph": {
+    "schema": "ohho.taskgraph/v1",
+    "subtasks": [
+      {
+        "id": "go-kitchen",
+        "depends_on": [],
+        "backend": "nav2",
+        "params": {
+          "waypoint": "kitchen"
+        },
+        "preconditions": [
+          "The apartment map is loaded and Nav2 is active."
+        ],
+        "success_check": "NavigateToPose to the kitchen waypoint reports succeeded."
+      },
+      {
+        "id": "approach-pick",
+        "depends_on": [
+          "go-kitchen"
+        ],
+        "backend": "nav2",
+        "params": {
+          "x": 0.2,
+          "y": 1.6575,
+          "yaw": -1.5707963267948966,
+          "frame_id": "map",
+          "label": "pick_table"
+        },
+        "preconditions": [
+          "The pick table is spawned at (0.20, 1.15). The kitchen waypoint is not within reach of that table."
+        ],
+        "success_check": "NavigateToPose to the pick-table approach pose reports succeeded."
+      },
+      {
+        "id": "pick-cube",
+        "depends_on": [
+          "approach-pick"
+        ],
+        "backend": "vla",
+        "params": {
+          "task": "pick up the cube and place it in the bin",
+          "seed": 588
+        },
+        "preconditions": [
+          "The policy is loaded and the cube and bin poses are readable."
+        ],
+        "success_check": "cube_in_bin from scripts/eval_pick_place.py is true."
+      },
+      {
+        "id": "return-bench",
+        "depends_on": [
+          "pick-cube"
+        ],
+        "backend": "nav2",
+        "params": {
+          "waypoint": "desk"
+        },
+        "preconditions": [
+          "The desk waypoint is the named pose nearest the desk."
+        ],
+        "success_check": "NavigateToPose to the desk waypoint reports succeeded."
+      }
+    ],
+    "router": {
+      "reason": "Go to the kitchen waypoint, then pick at the table. The kitchen waypoint is 2.15 m from the pick-table centre and about 1.66 m from the nearest table corner, so the pick uses the VLA eval approach pose in front of the table. Return uses the desk waypoint, the named pose nearest the desk.",
+      "confidence": 1.0
+    },
+    "source": "manual"
+  },
+  "subtasks": [
+    {
+      "id": "go-kitchen",
+      "backend": "nav2",
+      "status": "done",
+      "reason": "succeeded",
+      "message": "succeeded",
+      "duration_s": 97.833,
+      "goal_x": -1.9,
+      "goal_y": 0.7,
+      "goal_yaw": 3.1416,
+      "nav2_status": 4
+    },
+    {
+      "id": "approach-pick",
+      "backend": "nav2",
+      "status": "done",
+      "reason": "succeeded",
+      "message": "succeeded",
+      "duration_s": 152.43,
+      "goal_x": 0.2,
+      "goal_y": 1.6575,
+      "goal_yaw": -1.5708,
+      "nav2_status": 4
+    },
+    {
+      "id": "pick-cube",
+      "backend": "vla",
+      "status": "failed",
+      "reason": "timeout",
+      "message": "timeout: cube was not in the bin",
+      "duration_s": 46.72
+    },
+    {
+      "id": "return-bench",
+      "backend": "nav2",
+      "status": "skipped",
+      "reason": "Dependency \"pick-cube\" did not complete",
+      "message": "Dependency \"pick-cube\" did not complete",
+      "duration_s": null
+    }
+  ],
+  "vla_summary": {
+    "task": "pick up the cube and place it in the bin",
+    "outcome": "timeout",
+    "success": false,
+    "duration_s": 46.72,
+    "cube_xyz": [
+      0.03756,
+      1.31544,
+      0.75
+    ],
+    "bin_xyz": [
+      0.379609,
+      1.272053,
+      0.73
+    ],
+    "scorer": "cube_in_bin",
+    "guard_trips": {
+      "black_frame": 0,
+      "stale_inference": 4,
+      "total": 4
+    },
+    "latency_ms": {
+      "mean": 179.201,
+      "p50": 2.951,
+      "p95": 263.344
+    },
+    "policy_commands_seen": 18,
+    "policy_commands_forwarded": 18
+  },
+  "replan_events": [
+    {
+      "type": "replan_request",
+      "failedSubtaskId": "pick-cube",
+      "reason": "timeout: cube was not in the bin"
+    }
+  ],
+  "events": [
+    {
+      "subtaskId": "go-kitchen",
+      "status": "queued",
+      "simulated": true,
+      "timestamp": 1796019991.1457613,
+      "message": ""
+    },
+    {
+      "subtaskId": "approach-pick",
+      "status": "queued",
+      "simulated": true,
+      "timestamp": 1796019991.145831,
+      "message": ""
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "queued",
+      "simulated": true,
+      "timestamp": 1796019991.1458452,
+      "message": ""
+    },
+    {
+      "subtaskId": "return-bench",
+      "status": "queued",
+      "simulated": true,
+      "timestamp": 1796019991.1458542,
+      "message": ""
+    },
+    {
+      "subtaskId": "go-kitchen",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796019991.1458626,
+      "message": "",
+      "progress": 0.0
+    },
+    {
+      "subtaskId": "go-kitchen",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020020.4805484,
+      "message": "",
+      "progress": 1.0
+    },
+    {
+      "subtaskId": "go-kitchen",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020091.0532775,
+      "message": "",
+      "progress": 1.0
+    },
+    {
+      "subtaskId": "go-kitchen",
+      "status": "done",
+      "simulated": true,
+      "timestamp": 1796020091.203726,
+      "message": "succeeded",
+      "progress": 1.0
+    },
+    {
+      "subtaskId": "approach-pick",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020091.3159091,
+      "message": "",
+      "progress": 0.0
+    },
+    {
+      "subtaskId": "approach-pick",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020102.9855313,
+      "message": "",
+      "progress": 1.0
+    },
+    {
+      "subtaskId": "approach-pick",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020246.4501684,
+      "message": "",
+      "progress": 1.0
+    },
+    {
+      "subtaskId": "approach-pick",
+      "status": "done",
+      "simulated": true,
+      "timestamp": 1796020246.6120117,
+      "message": "succeeded",
+      "progress": 1.0
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020246.620665,
+      "message": "",
+      "progress": 0.0
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020247.387467,
+      "message": "",
+      "progress": 0.0
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020247.582969,
+      "message": "",
+      "progress": 0.0043
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020247.736305,
+      "message": "",
+      "progress": 0.0078
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020247.9111836,
+      "message": "",
+      "progress": 0.0116
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020248.0649998,
+      "message": "",
+      "progress": 0.0151
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020248.2128687,
+      "message": "",
+      "progress": 0.0183
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020248.3840854,
+      "message": "",
+      "progress": 0.0221
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020248.5372438,
+      "message": "",
+      "progress": 0.0256
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020249.0082312,
+      "message": "",
+      "progress": 0.036
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020249.1922112,
+      "message": "",
+      "progress": 0.0401
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020249.346403,
+      "message": "",
+      "progress": 0.0435
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020249.5326467,
+      "message": "",
+      "progress": 0.0477
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020249.6849284,
+      "message": "",
+      "progress": 0.0511
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020249.844616,
+      "message": "",
+      "progress": 0.0546
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020250.0452921,
+      "message": "",
+      "progress": 0.0591
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020250.2533717,
+      "message": "",
+      "progress": 0.0637
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020250.4241173,
+      "message": "",
+      "progress": 0.0675
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020250.7320802,
+      "message": "",
+      "progress": 0.0743
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020251.046278,
+      "message": "",
+      "progress": 0.0813
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020251.2294815,
+      "message": "",
+      "progress": 0.0854
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020251.38442,
+      "message": "",
+      "progress": 0.0888
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020251.5343869,
+      "message": "",
+      "progress": 0.0922
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020251.733906,
+      "message": "",
+      "progress": 0.0966
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020251.8771944,
+      "message": "",
+      "progress": 0.0998
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020252.0346253,
+      "message": "",
+      "progress": 0.1033
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020252.214759,
+      "message": "",
+      "progress": 0.1073
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020252.3669376,
+      "message": "",
+      "progress": 0.1107
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020252.5056896,
+      "message": "",
+      "progress": 0.1137
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020252.7373273,
+      "message": "",
+      "progress": 0.1189
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020252.8529665,
+      "message": "",
+      "progress": 0.1215
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020253.0008218,
+      "message": "",
+      "progress": 0.1247
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020253.1861522,
+      "message": "",
+      "progress": 0.1289
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020253.346237,
+      "message": "",
+      "progress": 0.1324
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020253.4955447,
+      "message": "",
+      "progress": 0.1357
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020254.5773065,
+      "message": "",
+      "progress": 0.1412
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020254.6747975,
+      "message": "",
+      "progress": 0.1433
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020254.8257897,
+      "message": "",
+      "progress": 0.1467
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020254.9993167,
+      "message": "",
+      "progress": 0.1506
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020255.1531558,
+      "message": "",
+      "progress": 0.154
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020255.3141701,
+      "message": "",
+      "progress": 0.1576
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020255.898272,
+      "message": "",
+      "progress": 0.1705
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020256.0205982,
+      "message": "",
+      "progress": 0.1733
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020256.178138,
+      "message": "",
+      "progress": 0.1768
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020256.3312688,
+      "message": "",
+      "progress": 0.1802
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020256.5837348,
+      "message": "",
+      "progress": 0.1858
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020256.6805232,
+      "message": "",
+      "progress": 0.1879
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020256.8353894,
+      "message": "",
+      "progress": 0.1914
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020257.0224674,
+      "message": "",
+      "progress": 0.1955
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020257.1748486,
+      "message": "",
+      "progress": 0.1989
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020257.3235815,
+      "message": "",
+      "progress": 0.2022
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020257.5855973,
+      "message": "",
+      "progress": 0.208
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020257.8246474,
+      "message": "",
+      "progress": 0.2133
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020258.0189261,
+      "message": "",
+      "progress": 0.2177
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020258.186915,
+      "message": "",
+      "progress": 0.2214
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020258.3458297,
+      "message": "",
+      "progress": 0.2249
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020258.5886195,
+      "message": "",
+      "progress": 0.2303
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020258.691437,
+      "message": "",
+      "progress": 0.2326
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020258.8455074,
+      "message": "",
+      "progress": 0.236
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020259.0327518,
+      "message": "",
+      "progress": 0.2402
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020259.1913476,
+      "message": "",
+      "progress": 0.2437
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020259.3487902,
+      "message": "",
+      "progress": 0.2472
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020259.5912364,
+      "message": "",
+      "progress": 0.2526
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020259.692985,
+      "message": "",
+      "progress": 0.2549
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020259.8464777,
+      "message": "",
+      "progress": 0.2583
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020260.0268846,
+      "message": "",
+      "progress": 0.2623
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020260.1813035,
+      "message": "",
+      "progress": 0.2657
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020260.3351705,
+      "message": "",
+      "progress": 0.2691
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020260.5946004,
+      "message": "",
+      "progress": 0.2749
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020260.6952019,
+      "message": "",
+      "progress": 0.2771
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020260.838042,
+      "message": "",
+      "progress": 0.2803
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020261.0241942,
+      "message": "",
+      "progress": 0.2844
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020261.182007,
+      "message": "",
+      "progress": 0.2879
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020261.3362515,
+      "message": "",
+      "progress": 0.2914
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020261.5938122,
+      "message": "",
+      "progress": 0.2971
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020261.718748,
+      "message": "",
+      "progress": 0.2999
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020261.8730717,
+      "message": "",
+      "progress": 0.3033
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020262.0606997,
+      "message": "",
+      "progress": 0.3075
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020262.2304604,
+      "message": "",
+      "progress": 0.3112
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020262.3916628,
+      "message": "",
+      "progress": 0.3148
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020262.594519,
+      "message": "",
+      "progress": 0.3193
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020262.7398388,
+      "message": "",
+      "progress": 0.3226
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020262.8977518,
+      "message": "",
+      "progress": 0.3261
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020263.0802722,
+      "message": "",
+      "progress": 0.3301
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020263.2404861,
+      "message": "",
+      "progress": 0.3337
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020263.3999367,
+      "message": "",
+      "progress": 0.3372
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020263.5983624,
+      "message": "",
+      "progress": 0.3416
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020263.7729874,
+      "message": "",
+      "progress": 0.3455
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020263.9351394,
+      "message": "",
+      "progress": 0.3491
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020264.1247988,
+      "message": "",
+      "progress": 0.3533
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020264.2910967,
+      "message": "",
+      "progress": 0.357
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020264.4539332,
+      "message": "",
+      "progress": 0.3607
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020264.6532035,
+      "message": "",
+      "progress": 0.3651
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020264.8256345,
+      "message": "",
+      "progress": 0.3689
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020264.9986434,
+      "message": "",
+      "progress": 0.3728
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020265.2252903,
+      "message": "",
+      "progress": 0.3778
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020265.4059453,
+      "message": "",
+      "progress": 0.3818
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020265.5748167,
+      "message": "",
+      "progress": 0.3856
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020265.7566185,
+      "message": "",
+      "progress": 0.3896
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020265.912803,
+      "message": "",
+      "progress": 0.3931
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020266.0632083,
+      "message": "",
+      "progress": 0.3964
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020266.246627,
+      "message": "",
+      "progress": 0.4005
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020266.400929,
+      "message": "",
+      "progress": 0.4039
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020266.603487,
+      "message": "",
+      "progress": 0.4084
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020266.7323847,
+      "message": "",
+      "progress": 0.4113
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020266.906315,
+      "message": "",
+      "progress": 0.4152
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020267.072339,
+      "message": "",
+      "progress": 0.4188
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020267.2321503,
+      "message": "",
+      "progress": 0.4224
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020267.4331253,
+      "message": "",
+      "progress": 0.4269
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020267.5985537,
+      "message": "",
+      "progress": 0.4305
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020267.7495923,
+      "message": "",
+      "progress": 0.4339
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020267.947719,
+      "message": "",
+      "progress": 0.4383
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020268.1129014,
+      "message": "",
+      "progress": 0.442
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020268.275539,
+      "message": "",
+      "progress": 0.4456
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020268.4662127,
+      "message": "",
+      "progress": 0.4498
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020268.6332793,
+      "message": "",
+      "progress": 0.4535
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020268.8056498,
+      "message": "",
+      "progress": 0.4574
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020269.0150416,
+      "message": "",
+      "progress": 0.462
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020269.1869688,
+      "message": "",
+      "progress": 0.4658
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020269.361374,
+      "message": "",
+      "progress": 0.4697
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020269.6108854,
+      "message": "",
+      "progress": 0.4753
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020269.7225301,
+      "message": "",
+      "progress": 0.4777
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020269.8777463,
+      "message": "",
+      "progress": 0.4812
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020270.0698133,
+      "message": "",
+      "progress": 0.4855
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020270.2381213,
+      "message": "",
+      "progress": 0.4892
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020270.3925135,
+      "message": "",
+      "progress": 0.4926
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020270.610897,
+      "message": "",
+      "progress": 0.4975
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020270.7486362,
+      "message": "",
+      "progress": 0.5005
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020270.9114885,
+      "message": "",
+      "progress": 0.5042
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020271.1087358,
+      "message": "",
+      "progress": 0.5085
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020271.2794912,
+      "message": "",
+      "progress": 0.5123
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020271.4443102,
+      "message": "",
+      "progress": 0.516
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020271.6466944,
+      "message": "",
+      "progress": 0.5205
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020271.8109615,
+      "message": "",
+      "progress": 0.5241
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020271.9714143,
+      "message": "",
+      "progress": 0.5277
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020272.1592875,
+      "message": "",
+      "progress": 0.5319
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020272.3198626,
+      "message": "",
+      "progress": 0.5355
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020272.4892178,
+      "message": "",
+      "progress": 0.5392
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020272.711905,
+      "message": "",
+      "progress": 0.5442
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020272.888235,
+      "message": "",
+      "progress": 0.5481
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020273.0485096,
+      "message": "",
+      "progress": 0.5516
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020273.2338004,
+      "message": "",
+      "progress": 0.5558
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020273.393832,
+      "message": "",
+      "progress": 0.5593
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020273.6181285,
+      "message": "",
+      "progress": 0.5643
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020273.7476404,
+      "message": "",
+      "progress": 0.5672
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020273.9091127,
+      "message": "",
+      "progress": 0.5708
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020274.0697777,
+      "message": "",
+      "progress": 0.5743
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020274.261941,
+      "message": "",
+      "progress": 0.5786
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020274.420464,
+      "message": "",
+      "progress": 0.5821
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020274.620623,
+      "message": "",
+      "progress": 0.5866
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020274.7631445,
+      "message": "",
+      "progress": 0.5898
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020274.920014,
+      "message": "",
+      "progress": 0.5932
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020275.0726519,
+      "message": "",
+      "progress": 0.5966
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020275.250499,
+      "message": "",
+      "progress": 0.6006
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020275.4036045,
+      "message": "",
+      "progress": 0.604
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020275.623131,
+      "message": "",
+      "progress": 0.6089
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020275.7302277,
+      "message": "",
+      "progress": 0.6112
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020275.8924901,
+      "message": "",
+      "progress": 0.6148
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020276.0493078,
+      "message": "",
+      "progress": 0.6183
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020276.2294805,
+      "message": "",
+      "progress": 0.6223
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020276.3838794,
+      "message": "",
+      "progress": 0.6258
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020276.6259604,
+      "message": "",
+      "progress": 0.6311
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020276.7292163,
+      "message": "",
+      "progress": 0.6334
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020276.8789015,
+      "message": "",
+      "progress": 0.6368
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020277.033541,
+      "message": "",
+      "progress": 0.6402
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020277.211823,
+      "message": "",
+      "progress": 0.6442
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020277.3624723,
+      "message": "",
+      "progress": 0.6475
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020277.5183568,
+      "message": "",
+      "progress": 0.651
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020277.7692373,
+      "message": "",
+      "progress": 0.6566
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020277.9340181,
+      "message": "",
+      "progress": 0.6602
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020278.09078,
+      "message": "",
+      "progress": 0.6637
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020278.2763054,
+      "message": "",
+      "progress": 0.6678
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020278.4342265,
+      "message": "",
+      "progress": 0.6713
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020278.6334567,
+      "message": "",
+      "progress": 0.6758
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020278.7646244,
+      "message": "",
+      "progress": 0.6787
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020278.9208324,
+      "message": "",
+      "progress": 0.6821
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020279.0776153,
+      "message": "",
+      "progress": 0.6856
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020279.2794454,
+      "message": "",
+      "progress": 0.6901
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020279.4432857,
+      "message": "",
+      "progress": 0.6938
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020279.6023188,
+      "message": "",
+      "progress": 0.6973
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020279.791794,
+      "message": "",
+      "progress": 0.7015
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020279.958571,
+      "message": "",
+      "progress": 0.7052
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020280.115916,
+      "message": "",
+      "progress": 0.7087
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020280.3008764,
+      "message": "",
+      "progress": 0.7128
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020280.4588242,
+      "message": "",
+      "progress": 0.7163
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020280.602991,
+      "message": "",
+      "progress": 0.7195
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020280.7776887,
+      "message": "",
+      "progress": 0.7234
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020280.9294796,
+      "message": "",
+      "progress": 0.7268
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020281.0828145,
+      "message": "",
+      "progress": 0.7302
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020281.2609813,
+      "message": "",
+      "progress": 0.7341
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020281.4180145,
+      "message": "",
+      "progress": 0.7376
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020281.6396165,
+      "message": "",
+      "progress": 0.7426
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020281.746817,
+      "message": "",
+      "progress": 0.7449
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020281.9048607,
+      "message": "",
+      "progress": 0.7485
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020282.049749,
+      "message": "",
+      "progress": 0.7517
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020282.2238822,
+      "message": "",
+      "progress": 0.7555
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020282.3715737,
+      "message": "",
+      "progress": 0.7588
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020282.5198443,
+      "message": "",
+      "progress": 0.7621
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020282.6918788,
+      "message": "",
+      "progress": 0.7659
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020282.8462663,
+      "message": "",
+      "progress": 0.7694
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020283.0024931,
+      "message": "",
+      "progress": 0.7728
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020283.1662958,
+      "message": "",
+      "progress": 0.7765
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020283.3166513,
+      "message": "",
+      "progress": 0.7798
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020283.4637556,
+      "message": "",
+      "progress": 0.7831
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020283.6319795,
+      "message": "",
+      "progress": 0.7868
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020283.7793117,
+      "message": "",
+      "progress": 0.7901
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020283.928099,
+      "message": "",
+      "progress": 0.7934
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020284.0747344,
+      "message": "",
+      "progress": 0.7967
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020284.263823,
+      "message": "",
+      "progress": 0.8009
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020284.4184253,
+      "message": "",
+      "progress": 0.8043
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020284.6446815,
+      "message": "",
+      "progress": 0.8093
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020284.7572527,
+      "message": "",
+      "progress": 0.8118
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020284.9154553,
+      "message": "",
+      "progress": 0.8154
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020285.0762172,
+      "message": "",
+      "progress": 0.8189
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020285.256985,
+      "message": "",
+      "progress": 0.8229
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020285.418724,
+      "message": "",
+      "progress": 0.8265
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020285.6491153,
+      "message": "",
+      "progress": 0.8317
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020285.763856,
+      "message": "",
+      "progress": 0.8342
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020285.9196699,
+      "message": "",
+      "progress": 0.8377
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020286.082015,
+      "message": "",
+      "progress": 0.8413
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020286.26259,
+      "message": "",
+      "progress": 0.8453
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020286.4156399,
+      "message": "",
+      "progress": 0.8487
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020286.6485386,
+      "message": "",
+      "progress": 0.8539
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020287.5356133,
+      "message": "",
+      "progress": 0.856
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020287.6823518,
+      "message": "",
+      "progress": 0.8593
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020287.8439891,
+      "message": "",
+      "progress": 0.8629
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020288.0380116,
+      "message": "",
+      "progress": 0.8672
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020288.201268,
+      "message": "",
+      "progress": 0.8708
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020288.439839,
+      "message": "",
+      "progress": 0.8761
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020288.5623214,
+      "message": "",
+      "progress": 0.8789
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020288.723285,
+      "message": "",
+      "progress": 0.8824
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020288.8745987,
+      "message": "",
+      "progress": 0.8858
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020289.066809,
+      "message": "",
+      "progress": 0.8901
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020289.2339993,
+      "message": "",
+      "progress": 0.8938
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020289.4477568,
+      "message": "",
+      "progress": 0.8985
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020289.5615592,
+      "message": "",
+      "progress": 0.9011
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020289.7149053,
+      "message": "",
+      "progress": 0.9045
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020289.864637,
+      "message": "",
+      "progress": 0.9078
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020290.0501537,
+      "message": "",
+      "progress": 0.9119
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020290.2093122,
+      "message": "",
+      "progress": 0.9155
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020290.4506364,
+      "message": "",
+      "progress": 0.9208
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020290.6920707,
+      "message": "",
+      "progress": 0.9262
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020290.852915,
+      "message": "",
+      "progress": 0.9298
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020291.0443003,
+      "message": "",
+      "progress": 0.934
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020291.2014008,
+      "message": "",
+      "progress": 0.9375
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020291.453394,
+      "message": "",
+      "progress": 0.9431
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020291.6977673,
+      "message": "",
+      "progress": 0.9485
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020291.845426,
+      "message": "",
+      "progress": 0.9518
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020292.0269415,
+      "message": "",
+      "progress": 0.9559
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020292.182265,
+      "message": "",
+      "progress": 0.9593
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020292.3406477,
+      "message": "",
+      "progress": 0.9628
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020292.521877,
+      "message": "",
+      "progress": 0.9668
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020292.6732795,
+      "message": "",
+      "progress": 0.9702
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020292.825905,
+      "message": "",
+      "progress": 0.9736
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020293.0086484,
+      "message": "",
+      "progress": 0.9777
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020293.1692455,
+      "message": "",
+      "progress": 0.9812
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020293.3256686,
+      "message": "",
+      "progress": 0.9847
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020293.5104852,
+      "message": "",
+      "progress": 0.9888
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020293.6638782,
+      "message": "",
+      "progress": 0.99
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020293.8082492,
+      "message": "",
+      "progress": 0.99
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "running",
+      "simulated": true,
+      "timestamp": 1796020293.9860024,
+      "message": "",
+      "progress": 0.99
+    },
+    {
+      "subtaskId": "pick-cube",
+      "status": "failed",
+      "simulated": true,
+      "timestamp": 1796020294.9668107,
+      "message": "timeout: cube was not in the bin",
+      "error": "timeout: cube was not in the bin"
+    },
+    {
+      "subtaskId": "return-bench",
+      "status": "skipped",
+      "simulated": true,
+      "timestamp": 1796020294.9903383,
+      "message": "Dependency \"pick-cube\" did not complete",
+      "error": "Dependency \"pick-cube\" did not complete"
+    }
+  ],
+  "final_control_mode": "teleop",
+  "final_policy_enabled": false,
+  "handback_attempts": 1,
+  "handback_confirmed": true,
+  "notes": "go-kitchen done (succeeded); approach-pick done (succeeded); pick-cube failed (timeout); return-bench skipped (Dependency \"pick-cube\" did not complete); replan requested for pick-cube; final control teleop"
+}

@@ -11,6 +11,9 @@ start unless `use_sim_time` is true, `gui` is false, `ROS_LOCALHOST_ONLY=1`,
 and `ROS_DOMAIN_ID` is an integer from 0 to 232 other than 30. It does not
 start a hardware bringup and it does not set `OHHO_ARM_HARDWARE`.
 
+The mixed mission that reuses this scorer and the same headset Start order is
+[docs/sim-mixed-task.md](sim-mixed-task.md).
+
 ## What success means
 
 A trial succeeds only when the cube centre is inside the bin at the end of

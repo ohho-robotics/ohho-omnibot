@@ -17,7 +17,7 @@ setup(
         ),
         (
             os.path.join("share", package_name, "config"),
-            glob(os.path.join("config", "*.yaml")),
+            glob(os.path.join("config", "*.yaml")) + glob(os.path.join("config", "*.json")),
         ),
         (
             os.path.join("share", package_name, "schemas"),
@@ -42,6 +42,7 @@ setup(
             "scripted_vr_headset = omnibot_lerobot.scripted_vr_headset:main",
             "bev_stitcher_node = omnibot_lerobot.bev_stitcher_node:main",
             "vla_gazebo_eval = omnibot_lerobot.vla_gazebo_eval:main",
+            "sim_mission_dispatch = omnibot_lerobot.sim_mission_dispatch:main",
         ],
     },
 )

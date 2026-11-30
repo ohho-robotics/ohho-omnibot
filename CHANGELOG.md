@@ -7,6 +7,7 @@ All notable changes to the OmniBot VR profile are documented here.
 ### Added
 
 - OHH-446: sim-only Gazebo eval for SmolVLA and OpenVLA through `policy_node` (`vla_gazebo_eval.launch.py`, `vla_gazebo_eval`). Logs and the run instructions are in [docs/vla-gazebo-eval.md](docs/vla-gazebo-eval.md). The joint-delta guard, muxes, and e-stop are unchanged. This entry is not part of the VR profile tag below.
+- OHH-588: sim-only mixed task in Gazebo. One graph navigates to the kitchen, drives to the pick table, runs the VLA pick through the existing mux and `cube_in_bin` scorer, then returns to the desk waypoint. Per-subtask events go to `/ohho/mission/events`. A failure publishes `/ohho/mission/replan` and skips dependents. See [docs/sim-mixed-task.md](docs/sim-mixed-task.md).
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
