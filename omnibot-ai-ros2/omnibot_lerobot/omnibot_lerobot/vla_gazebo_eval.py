@@ -11,6 +11,8 @@ The process refuses to run unless ``ROS_LOCALHOST_ONLY=1`` and
 unless ``/clock`` shows a Gazebo session. Policy enable stays off until the
 scene is ready, and only when ``sim_session`` is true. Control returns to
 teleop when the trials finish and on any exit after the policy was enabled.
+A failed Stop stays engaged and is retried. If it never confirms teleop with
+inference disabled, the process exits non-zero and the log is not a clean run.
 """
 
 from __future__ import annotations
@@ -35,6 +37,7 @@ DEFAULT_TASK = "pick up the cube and place it in the bin"
 DEFAULT_SEEDS = tuple(range(446, 456))
 MAX_JOINT_DELTA_RAD = 0.15
 GUARD_REASONS = ("black_frame", "stale_inference")
+STOP_ATTEMPTS = 3
 
 IMAGE_TOPICS = {
     "observation.images.wrist": "/camera/wrist/image_raw",
@@ -767,6 +770,7 @@ class VlaGazeboEval(Node):
     def run_eval(self) -> int:
         self._stop_interrupted = False
         self._abort_logged = False
+        code = 2
         try:
             code = self._run_eval()
         except KeyboardInterrupt:
@@ -775,12 +779,22 @@ class VlaGazeboEval(Node):
             raise
         except Exception as exc:
             self.get_logger().error(f"eval failed: {exc}")
-            self._abort_after_stop(f"{type(exc).__name__}: {exc}")
-            if self._stop_interrupted:
-                raise KeyboardInterrupt
-            return 2
+            if not self._abort_logged:
+                self._abort_after_stop(f"{type(exc).__name__}: {exc}")
+            code = 2
+        finally:
+            if not self._stop_interrupted and self._stop_owed():
+                extra = self._release_policy()
+                if code == 0 and self._stop_owed() and not self._abort_logged:
+                    self._write_not_run(
+                        extra or "policy stop failed",
+                        runtime=self._runtime_map(),
+                    )
+                    code = 2
         if self._stop_interrupted:
             raise KeyboardInterrupt
+        if code == 0 and self._stop_owed():
+            return 2
         return code
 
     def _runtime_map(self) -> Mapping[str, Any] | None:
@@ -791,37 +805,68 @@ class VlaGazeboEval(Node):
 
     def _abort_after_stop(self, reason: str) -> None:
         """Return control to teleop, then write the not-run log."""
-        note = self._stop_policy(force=False)
+        note = self._release_policy()
         if note:
             reason = f"{reason}; {note}"
         self._write_not_run(reason, runtime=self._runtime_map())
         self._abort_logged = True
 
-    def _stop_policy(self, force: bool = False) -> str:
-        """Publish the headset Stop sequence once the policy has been enabled.
+    def _live_policy_on(self) -> bool:
+        return self._control_mode == "vla" or self._enable_state is True
 
-        Returns a note when the stop itself fails or the mux does not confirm
-        teleop with inference disabled. KeyboardInterrupt is recorded and
-        re-raised by ``run_eval`` after the log is written.
+    def _stop_owed(self) -> bool:
+        """True while this process still has to finish headset Stop."""
+        return self._policy_engaged or self._live_policy_on()
+
+    def _stop_confirmed(self) -> bool:
+        return self._control_mode == "teleop" and self._enable_state is False
+
+    def _stop_failure_note(self, note: str) -> str:
+        actual = (
+            "return to teleop left "
+            f"control={self._control_mode or 'unknown'!r} "
+            f"policy_enabled={self._enable_state!r}"
+        )
+        if note:
+            return f"{note}; {actual}"
+        return actual
+
+    def _stop_policy(self, force: bool = False) -> str:
+        """Publish headset Stop once, if the policy is engaged or still live.
+
+        Engagement clears only after Stop's publishes return and the mux
+        confirms teleop with inference disabled. A failed attempt stays
+        engaged so a later abort or finalizer can force another try.
+        KeyboardInterrupt is recorded and re-raised by ``run_eval`` after
+        the log is written.
         """
-        if not force and not self._policy_engaged:
+        if not force and not self._stop_owed():
             return ""
+        if self._live_policy_on():
+            self._policy_engaged = True
         note = ""
+        published = False
         try:
             self._return_to_teleop()
+            published = True
         except KeyboardInterrupt:
             self._stop_interrupted = True
             note = "return to teleop failed: KeyboardInterrupt"
         except Exception as exc:
             note = f"return to teleop failed: {type(exc).__name__}: {exc}"
-        self._policy_engaged = False
-        if self._control_mode != "teleop" or self._enable_state is not False:
-            actual = (
-                "return to teleop left "
-                f"control={self._control_mode or 'unknown'!r} "
-                f"policy_enabled={self._enable_state!r}"
-            )
-            note = f"{note}; {actual}" if note else actual
+        if published and self._stop_confirmed():
+            self._policy_engaged = False
+            return ""
+        self._policy_engaged = True
+        return self._stop_failure_note(note)
+
+    def _release_policy(self) -> str:
+        """Retry Stop while it is still owed. The bound keeps a dead mux from spinning."""
+        note = ""
+        for _attempt in range(STOP_ATTEMPTS):
+            if self._stop_interrupted or not self._stop_owed():
+                break
+            note = self._stop_policy(force=True)
         return note
 
     def _run_eval(self) -> int:
@@ -873,7 +918,15 @@ class VlaGazeboEval(Node):
         for index, seed in enumerate(seeds, start=1):
             self.get_logger().info(f"trial {index} seed {seed}")
             rows.append(self._run_trial(index, seed))
-        cleanup_note = self._stop_policy(force=True)
+        cleanup_note = self._release_policy()
+        if self._stop_owed() or cleanup_note:
+            reason = cleanup_note or (
+                "return to teleop left "
+                f"control={self._control_mode or 'unknown'!r} "
+                f"policy_enabled={self._enable_state!r}"
+            )
+            self._write_not_run(reason, runtime=runtime)
+            return 2
         final_mode = self._control_mode
         final_enable = self._enable_state
         samples, black, stale, errors = self._snapshot_counts()
@@ -895,8 +948,6 @@ class VlaGazeboEval(Node):
         )
         if not samples:
             notes += " No /policy/inference_ms samples were published."
-        if cleanup_note:
-            notes += " " + cleanup_note
         document = make_eval_document(
             task=self._task,
             model_type=str(runtime.get("model_type") or self._model_type),
