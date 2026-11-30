@@ -1,0 +1,12 @@
+bazel-bin
+bazel-out
+bazel-testlogs
+bazel-ohho-omnibot
+# ROS 2 / colcon build trees
+omnibot-ros2/build
+omnibot-ros2/install
+omnibot-ros2/log
+
+# Colcon-style symlink farm into mecanum-kinematics and ROS packages.
+# Without this, //... would load mecanum-kinematics twice.
+src

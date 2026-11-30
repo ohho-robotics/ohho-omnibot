@@ -1,0 +1,21 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+package(default_visibility = ["//visibility:public"])
+
+# Header-only C++17 kinematics. No ROS / ament / hardware dependency.
+# colcon still builds this package via CMakeLists.txt; this target is additive.
+cc_library(
+    name = "mecanum_kinematics",
+    hdrs = ["include/mecanum_drive_ros2/mecanum_kinematics.hpp"],
+    includes = ["include"],
+)
+
+cc_test(
+    name = "test_mecanum_kinematics",
+    srcs = ["test/test_mecanum_kinematics.cpp"],
+    deps = [
+        ":mecanum_kinematics",
+        "@googletest//:gtest_main",
+    ],
+    size = "small",
+)

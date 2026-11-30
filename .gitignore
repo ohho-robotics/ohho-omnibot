@@ -16,3 +16,9 @@ rosbag2_*/
 
 # Browser desktop shared folder (docker compose up desktop)
 omnibot-shared/
+
+# Machine-local Bazel startup flags (see user.bazelrc.example).
+/user.bazelrc
+
+# Bazel convenience symlinks
+/bazel-*
