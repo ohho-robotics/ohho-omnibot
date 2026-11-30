@@ -4,7 +4,7 @@ The process listens on 127.0.0.1:8766. Put the OHH-196 gateway in front of it:
 
     ohho-gateway --webrtc http://127.0.0.1:8766
 
-Clients then use wss://<robot>:8443/webrtc/signaling?token=<TOKEN>. The gateway
+Clients then use wss://<robot>:the gateway port/webrtc/signaling?token=<TOKEN>. The gateway
 strips the /webrtc prefix, so this node serves /signaling.
 """
 

@@ -44,6 +44,30 @@ from launch_ros.actions import Node
 from launch_ros.descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
 
+def _load_ohho_ports():
+    """Load the vendored ohho-sdk port registry (ohho.ports/v1)."""
+    import importlib.util
+    from pathlib import Path
+
+    anchor = Path(__file__).resolve()
+    candidates = []
+    for parent in (anchor.parent, *anchor.parents):
+        candidates.append(parent / "ohho_ports.py")
+        candidates.append(parent / "vendor" / "ohho_ports" / "__init__.py")
+    for path in candidates:
+        if not path.is_file() or path.resolve() == anchor:
+            continue
+        spec = importlib.util.spec_from_file_location("ohho_ports_vendor", path)
+        if spec is None or spec.loader is None:
+            continue
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    raise ImportError("vendored ohho_ports was not found next to this file")
+
+
+_PORTS = _load_ohho_ports()
+
 
 def _load_support():
     import importlib.util
@@ -182,7 +206,7 @@ def generate_launch_description():
                 "rosbridge",
                 default_value=_support.DEFAULT_ROSBRIDGE,
                 description=(
-                    "Start rosbridge_websocket on port 9090, bound to loopback, "
+                    f"Start rosbridge_websocket on port {_PORTS.ROSBRIDGE}, bound to loopback, "
                     "unless the gateway snippet owns that port."
                 ),
             ),

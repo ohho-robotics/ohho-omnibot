@@ -1,5 +1,7 @@
 package com.varunvaidhiya.robotcontrol.ui.camera
 
+import ohho.ports.OhhoPorts
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.varunvaidhiya.robotcontrol.data.repository.RobotRepository
@@ -26,13 +28,13 @@ class CameraViewModel @Inject constructor(
         viewModelScope.launch {
             repository.robotStatus.collect { status ->
                 if (status.isConnected && status.ipAddress.isNotEmpty()) {
-                    // ros_web_video_server default port is 8080.
+                    // ros_web_video_server uses the registry web_video_server port.
                     // /camera/front/image_raw is the forward base camera
                     // (the old /camera/image_raw topic no longer exists).
                     // Other streams: /camera/base/bev/image_raw (top-down BEV),
                     // /camera/color/image_raw (Astra RGB, rear-facing),
                     // /camera/wrist/image_raw (gripper cam).
-                    val url = "http://${status.ipAddress}:8080/stream?topic=/camera/front/image_raw&type=mjpeg&quality=50"
+                    val url = "http://${status.ipAddress}:${OhhoPorts.WEB_VIDEO_SERVER}/stream?topic=/camera/front/image_raw&type=mjpeg&quality=50"
                     _streamUrl.value = url
                 }
             }

@@ -5,8 +5,8 @@
     One-shot Windows setup so a Quest on the LAN can reach the WSL2 sim.
 
 .DESCRIPTION
-    Prints the PC LAN IPv4, the Quest video URL (http://<ip>:8080), the
-    rosbridge URL (ws://<ip>:9090), a pairing code, and a QR code of the
+    Prints the PC LAN IPv4, the Quest video URL (web_video_server), the
+    rosbridge URL, a pairing code, and a QR code of the
     video URL.
 
     Does not choose mirrored networking vs portproxy. Pass -Mode Mirrored
@@ -16,7 +16,7 @@
     -WhatIf and -DryRun print the plan and change nothing. Applying a mode
     requires an elevated PowerShell. Firewall rules are inbound Allow on the
     Private profile, remote address LocalSubnet, and only these ports:
-    TCP 9090, TCP 8080, and UDP 50000-50100 (override with -WebRtcUdpStart
+    TCP rosbridge, TCP web_video_server, and UDP 50000-50100 (override with -WebRtcUdpStart
     and -WebRtcUdpEnd).
 
     netsh interface portproxy forwards TCP. The UDP range is a firewall rule
@@ -72,8 +72,28 @@
     instead of calling netsh, the firewall cmdlets, or wsl --shutdown.
 #>
 
-$script:VrSimRosbridgePort = 9090
-$script:VrSimVideoPort = 8080
+function Import-OhhoPorts {
+    $dir = $PSScriptRoot
+    while ($dir) {
+        $candidate = Join-Path $dir "vendor\ohho_ports\ports.env"
+        if (Test-Path -LiteralPath $candidate) {
+            $map = @{}
+            foreach ($raw in Get-Content -LiteralPath $candidate) {
+                if ($raw -match '^\s*#' -or $raw -notmatch '=') { continue }
+                $pair = $raw.Split('=', 2)
+                $map[$pair[0].Trim()] = [int]$pair[1].Trim()
+            }
+            return $map
+        }
+        $parent = Split-Path -Parent $dir
+        if (-not $parent -or $parent -eq $dir) { break }
+        $dir = $parent
+    }
+    throw "vendored ohho_ports/ports.env was not found"
+}
+$script:OhhoPorts = Import-OhhoPorts
+$script:VrSimRosbridgePort = $script:OhhoPorts.OHHO_PORT_ROSBRIDGE
+$script:VrSimVideoPort = $script:OhhoPorts.OHHO_PORT_WEB_VIDEO_SERVER
 $script:VrSimWebRtcUdpStart = 50000
 $script:VrSimWebRtcUdpEnd = 50100
 $script:VrSimMirroredMinBuild = 22621
@@ -695,10 +715,10 @@ function Get-VrSimFirewallSpecs {
     $udp = '{0}-{1}' -f $WebRtcUdpStart, $WebRtcUdpEnd
     $specs = @(
         [pscustomobject]@{
-            Name          = 'OhhoVrSim-Rosbridge-TCP-9090'
-            DisplayName   = 'OhhO VR sim rosbridge (TCP 9090)'
+            Name          = "OhhoVrSim-Rosbridge-TCP-$($script:VrSimRosbridgePort)"
+            DisplayName   = "OhhO VR sim rosbridge (TCP $($script:VrSimRosbridgePort))"
             Protocol      = 'TCP'
-            LocalPort     = '9090'
+            LocalPort     = "$($script:VrSimRosbridgePort)"
             Profile       = 'Private'
             Direction     = 'Inbound'
             Action        = 'Allow'
@@ -706,10 +726,10 @@ function Get-VrSimFirewallSpecs {
             RemoteAddress = 'LocalSubnet'
         },
         [pscustomobject]@{
-            Name          = 'OhhoVrSim-Video-TCP-8080'
-            DisplayName   = 'OhhO VR sim video (TCP 8080)'
+            Name          = "OhhoVrSim-Video-TCP-$($script:VrSimVideoPort)"
+            DisplayName   = "OhhO VR sim video (TCP $($script:VrSimVideoPort))"
             Protocol      = 'TCP'
-            LocalPort     = '8080'
+            LocalPort     = "$($script:VrSimVideoPort)"
             Profile       = 'Private'
             Direction     = 'Inbound'
             Action        = 'Allow'
@@ -959,7 +979,7 @@ function Get-VrSimNetworkPlan {
     }
 
     if ($Mode -eq 'PortProxy' -and $canFirewall) {
-        [void]$warnings.Add('Portproxy forwards TCP 9090 and 8080. WebRTC media is UDP, so the UDP firewall rule is for mirrored mode.')
+        [void]$warnings.Add('Portproxy forwards TCP rosbridge and web_video_server. WebRTC media is UDP, so the UDP firewall rule is for mirrored mode.')
     }
 
     $ranked = New-Object System.Collections.Generic.List[object]
@@ -1053,7 +1073,7 @@ function Format-VrSimNetworkReport {
     )
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.AppendLine('OhhO VR sim network (OHH-205)')
-    [void]$sb.AppendLine('Rules: Private profile, remote LocalSubnet, TCP 9090, TCP 8080, UDP WebRTC range.')
+    [void]$sb.AppendLine('Rules: Private profile, remote LocalSubnet, TCP rosbridge, TCP web_video_server, UDP WebRTC range.')
     [void]$sb.AppendLine('The adapter network category stays as it is. Set Wi-Fi or Ethernet to Private for these rules to match.')
     if ([string]::IsNullOrWhiteSpace($LanAddress)) {
         [void]$sb.AppendLine('LAN IP:         (none found)')

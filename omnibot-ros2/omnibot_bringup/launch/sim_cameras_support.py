@@ -6,8 +6,32 @@ sim.launch.py and sim_cameras.launch.py load this file by path.
 The CPU test loads it the same way.
 """
 
+
+def _load_ohho_ports():
+    """Load the vendored ohho-sdk port registry (ohho.ports/v1)."""
+    import importlib.util
+    from pathlib import Path
+
+    anchor = Path(__file__).resolve()
+    candidates = []
+    for parent in (anchor.parent, *anchor.parents):
+        candidates.append(parent / "ohho_ports.py")
+        candidates.append(parent / "vendor" / "ohho_ports" / "__init__.py")
+    for path in candidates:
+        if not path.is_file() or path.resolve() == anchor:
+            continue
+        spec = importlib.util.spec_from_file_location("ohho_ports_vendor", path)
+        if spec is None or spec.loader is None:
+            continue
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    raise ImportError("vendored ohho_ports was not found next to this file")
+
+
+_PORTS = _load_ohho_ports()
 LOOPBACK_ADDRESS = "127.0.0.1"
-VIDEO_PORT = 8080
+VIDEO_PORT = _PORTS.WEB_VIDEO_SERVER
 
 # Quest 3 panel size. Four always_on cameras at this size are the VR
 # profile. sim-smoke stays on the minimal 160x120 front camera.
@@ -46,7 +70,7 @@ def start_web_video(vr, video):
     """web_video_server runs only on the VR profile, and only if video is on.
 
     video defaults to true. vr:=false ignores it so sim-smoke does not
-    bind port 8080.
+    bind port the web_video_server port.
     """
     return vr_enabled(vr) and truthy(video)
 

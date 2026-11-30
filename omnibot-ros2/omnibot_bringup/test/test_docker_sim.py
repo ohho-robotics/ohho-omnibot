@@ -57,7 +57,7 @@ def test_docker_compose_files_valid_and_configured():
         foxglove = data["services"]["foxglove"]
         assert "ghcr.io/ohho-robotics/omnibot-sim" in foxglove["image"]
         assert "foxglove_bridge" in foxglove["command"]
-        assert "8765:8765" in foxglove["ports"]
+        assert "${OHHO_PORT_FOXGLOVE}:${OHHO_PORT_FOXGLOVE}" in foxglove["ports"]
         assert "LIBGL_ALWAYS_SOFTWARE=1" in sim["environment"]
         assert "GALLIUM_DRIVER=llvmpipe" in sim["environment"]
         assert "sim-vr" not in data["services"]
@@ -69,8 +69,7 @@ def test_devcontainer_json_valid():
     data = json.loads(dc_path.read_text(encoding="utf-8"))
     assert "name" in data
     assert "Dockerfile.sim" in data.get("build", {}).get("dockerfile", "")
-    assert 8765 in data.get("forwardPorts", [])
-    assert 9090 in data.get("forwardPorts", [])
+    assert "--network=host" in data.get("runArgs", [])
     assert "post_create.sh" in data.get("postCreateCommand", "")
     assert data.get("containerEnv", {}).get("LIBGL_ALWAYS_SOFTWARE") == "1"
 
@@ -153,8 +152,8 @@ def test_gpu_compose_runs_sim_vr_on_egl():
         assert "graphics" in env["NVIDIA_DRIVER_CAPABILITIES"]
         assert env["__EGL_VENDOR_LIBRARY_FILENAMES"].endswith("10_nvidia.json")
         assert env["__GLX_VENDOR_LIBRARY_NAME"] == "nvidia"
-        assert "127.0.0.1:9090:9090" in service["ports"]
-        assert "127.0.0.1:8080:8080" in service["ports"]
+        assert "127.0.0.1:${OHHO_PORT_ROSBRIDGE}:${OHHO_PORT_ROSBRIDGE}" in service["ports"]
+        assert "127.0.0.1:${OHHO_PORT_WEB_VIDEO_SERVER}:${OHHO_PORT_WEB_VIDEO_SERVER}" in service["ports"]
         assert "9090:9090" not in service["ports"]
         assert "8080:8080" not in service["ports"]
         command = _command_text(service["command"])

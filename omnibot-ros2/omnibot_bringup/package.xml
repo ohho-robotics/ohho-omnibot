@@ -69,9 +69,9 @@
   <exec_depend>usb_cam</exec_depend>
   <exec_depend>orbbec_camera</exec_depend>
   <exec_depend>topic_tools</exec_depend>
-  <!-- Browser visualisation — ws://localhost:8765 -->
+  <!-- Browser visualisation — ws://localhost:the foxglove port -->
   <exec_depend>foxglove_bridge</exec_depend>
-  <!-- Android app / web WebSocket bridge — ws://127.0.0.1:9090 -->
+  <!-- Android app / web WebSocket bridge — ws://127.0.0.1:the rosbridge port -->
   <exec_depend>rosbridge_server</exec_depend>
   <!-- Quest MJPEG. sim_vr.launch.py binds it to rosbridge_address. -->
   <exec_depend>web_video_server</exec_depend>

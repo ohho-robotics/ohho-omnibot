@@ -39,6 +39,30 @@ from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
 
+def _load_ohho_ports():
+    """Load the vendored ohho-sdk port registry (ohho.ports/v1)."""
+    import importlib.util
+    from pathlib import Path
+
+    anchor = Path(__file__).resolve()
+    candidates = []
+    for parent in (anchor.parent, *anchor.parents):
+        candidates.append(parent / "ohho_ports.py")
+        candidates.append(parent / "vendor" / "ohho_ports" / "__init__.py")
+    for path in candidates:
+        if not path.is_file() or path.resolve() == anchor:
+            continue
+        spec = importlib.util.spec_from_file_location("ohho_ports_vendor", path)
+        if spec is None or spec.loader is None:
+            continue
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    raise ImportError("vendored ohho_ports was not found next to this file")
+
+
+_PORTS = _load_ohho_ports()
+
 
 def generate_launch_description():
     bringup = FindPackageShare("omnibot_bringup")
@@ -138,7 +162,7 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "rosbridge",
                 default_value="true",
-                description="Start rosbridge_websocket on 127.0.0.1:9090",
+                description=f"Start rosbridge_websocket on 127.0.0.1:{_PORTS.ROSBRIDGE}",
             ),
             model_path,
             sim,

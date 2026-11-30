@@ -61,6 +61,30 @@ from launch_ros.actions import Node
 from launch_ros.descriptions import ParameterValue
 from omnibot_hybrid.optional_package import PackageAvailable
 
+def _load_ohho_ports():
+    """Load the vendored ohho-sdk port registry (ohho.ports/v1)."""
+    import importlib.util
+    from pathlib import Path
+
+    anchor = Path(__file__).resolve()
+    candidates = []
+    for parent in (anchor.parent, *anchor.parents):
+        candidates.append(parent / "ohho_ports.py")
+        candidates.append(parent / "vendor" / "ohho_ports" / "__init__.py")
+    for path in candidates:
+        if not path.is_file() or path.resolve() == anchor:
+            continue
+        spec = importlib.util.spec_from_file_location("ohho_ports_vendor", path)
+        if spec is None or spec.loader is None:
+            continue
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    raise ImportError("vendored ohho_ports was not found next to this file")
+
+
+_PORTS = _load_ohho_ports()
+
 # RL inference nodes are included when use_rl:=true.
 # arm_driver reads /arm/joint_commands/out (routed via arm_cmd_mux)
 # instead of /arm/joint_commands so the RL arm policy can be interleaved.
@@ -322,12 +346,12 @@ def generate_launch_description():
         executable="rosbridge_websocket",
         name="rosbridge_websocket",
         output="screen",
-        parameters=[{"port": 9090}],
+        parameters=[{"port": _PORTS.ROSBRIDGE}],
         condition=IfCondition(use_rosbridge),
     )
 
     # ── Foxglove bridge — browser-based live monitoring ───────────────────────
-    # Open https://app.foxglove.dev → Connect → ws://<robot-ip>:8765
+    # Open https://app.foxglove.dev → Connect → ws://<robot-ip>:the foxglove port
     # Shows: 3D model, camera feeds, map, costmap, arm joints, mission status.
     # Disable with: hybrid_robot.launch.py use_foxglove:=false
     foxglove_node = Node(
@@ -335,7 +359,7 @@ def generate_launch_description():
         executable="foxglove_bridge",
         name="foxglove_bridge",
         output="screen",
-        parameters=[{"port": 8765, "address": "0.0.0.0"}],
+        parameters=[{"port": _PORTS.FOXGLOVE, "address": "0.0.0.0"}],
         condition=IfCondition(use_foxglove),
     )
 
@@ -382,12 +406,12 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "use_rosbridge",
                 default_value="true",
-                description="Start ROSBridge WebSocket server on port 9090 for Android app",
+                description=f"Start ROSBridge WebSocket server on port {_PORTS.ROSBRIDGE} for Android app",
             ),
             DeclareLaunchArgument(
                 "use_foxglove",
                 default_value="true",
-                description="Start Foxglove bridge on port 8765 for browser-based monitoring",
+                description=f"Start Foxglove bridge on port {_PORTS.FOXGLOVE} for browser-based monitoring",
             ),
             DeclareLaunchArgument(
                 "use_bev",

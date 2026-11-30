@@ -9,6 +9,30 @@ from launch.substitutions import Command, LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.descriptions import ParameterValue
 
+def _load_ohho_ports():
+    """Load the vendored ohho-sdk port registry (ohho.ports/v1)."""
+    import importlib.util
+    from pathlib import Path
+
+    anchor = Path(__file__).resolve()
+    candidates = []
+    for parent in (anchor.parent, *anchor.parents):
+        candidates.append(parent / "ohho_ports.py")
+        candidates.append(parent / "vendor" / "ohho_ports" / "__init__.py")
+    for path in candidates:
+        if not path.is_file() or path.resolve() == anchor:
+            continue
+        spec = importlib.util.spec_from_file_location("ohho_ports_vendor", path)
+        if spec is None or spec.loader is None:
+            continue
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    raise ImportError("vendored ohho_ports was not found next to this file")
+
+
+_PORTS = _load_ohho_ports()
+
 
 def generate_launch_description():
     pkg_bringup = get_package_share_directory("omnibot_bringup")
@@ -243,26 +267,26 @@ def generate_launch_description():
     )
 
     # ------------------------------------------------------------------
-    # 11. ROSBridge WebSocket (Android app — ws://<pi>:9090)
+    # 11. ROSBridge WebSocket (Android app — ws://<pi>:the rosbridge port)
     # ------------------------------------------------------------------
     rosbridge_node = Node(
         package="rosbridge_server",
         executable="rosbridge_websocket",
         name="rosbridge_websocket",
         output="screen",
-        parameters=[{"port": 9090}],
+        parameters=[{"port": _PORTS.ROSBRIDGE}],
         condition=IfCondition(use_rosbridge),
     )
 
     # ------------------------------------------------------------------
-    # 12. Foxglove bridge (browser monitoring — ws://<pi>:8765)
+    # 12. Foxglove bridge (browser monitoring — ws://<pi>:the foxglove port)
     # ------------------------------------------------------------------
     foxglove_node = Node(
         package="foxglove_bridge",
         executable="foxglove_bridge",
         name="foxglove_bridge",
         output="screen",
-        parameters=[{"port": 8765, "address": "0.0.0.0"}],
+        parameters=[{"port": _PORTS.FOXGLOVE, "address": "0.0.0.0"}],
         condition=IfCondition(use_foxglove),
     )
 
@@ -271,12 +295,12 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "use_rosbridge",
                 default_value="true",
-                description="Start ROSBridge WebSocket server on port 9090 for Android app",
+                description=f"Start ROSBridge WebSocket server on port {_PORTS.ROSBRIDGE} for Android app",
             ),
             DeclareLaunchArgument(
                 "use_foxglove",
                 default_value="true",
-                description="Start Foxglove bridge on port 8765 for browser monitoring",
+                description=f"Start Foxglove bridge on port {_PORTS.FOXGLOVE} for browser monitoring",
             ),
             DeclareLaunchArgument(
                 "calibration_file",

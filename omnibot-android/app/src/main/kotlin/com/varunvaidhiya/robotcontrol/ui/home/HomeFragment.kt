@@ -1,5 +1,7 @@
 package com.varunvaidhiya.robotcontrol.ui.home
 
+import ohho.ports.OhhoPorts
+
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Bundle
@@ -71,7 +73,7 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>() {
                 launch {
                     viewModel.robotStatus.collectLatest { status ->
                         if (status.ipAddress.isNotEmpty()) {
-                            binding.homeStatusText.text = "SYS: ONLINE · ${status.ipAddress}:9090"
+                            binding.homeStatusText.text = "SYS: ONLINE · ${status.ipAddress}:${OhhoPorts.ROSBRIDGE}"
                         }
                     }
                 }

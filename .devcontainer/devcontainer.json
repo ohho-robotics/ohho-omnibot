@@ -35,6 +35,5 @@
       }
     }
   },
-  "forwardPorts": [8765, 9090, 8080],
   "remoteUser": "user"
 }

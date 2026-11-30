@@ -58,10 +58,10 @@ def test_docker_compose_syntax():
         assert expected_svc in services, f"Missing service '{expected_svc}' in docker-compose.yml"
 
     # Verify ports
-    assert any("9090:9090" in p for p in services["prometheus"].get("ports", []))
+    assert any("${OHHO_PORT_PROMETHEUS}:${OHHO_PORT_PROMETHEUS}" in p for p in services["prometheus"].get("ports", []))
     assert any("3000:3000" in p for p in services["grafana"].get("ports", []))
-    assert any("3100:3100" in p for p in services["loki"].get("ports", []))
-    assert any("9100:9100" in p for p in services["node_exporter"].get("ports", []))
+    assert any("${OHHO_PORT_LOKI}:${OHHO_PORT_LOKI}" in p for p in services["loki"].get("ports", []))
+    assert any("${OHHO_PORT_METRICS_EXPORTER}:${OHHO_PORT_METRICS_EXPORTER}" in p for p in services["node_exporter"].get("ports", []))
 
 
 def test_prometheus_config():
@@ -184,7 +184,7 @@ def test_loki_config():
         data = yaml.safe_load(f)
 
     assert "server" in data
-    assert data["server"].get("http_listen_port") == 3100
+    assert "http_listen_port" not in data["server"]
     assert "schema_config" in data
 
 
@@ -211,6 +211,8 @@ def test_docker_headless_validation():
             "--rm",
             "-v",
             f"{PROMETHEUS_DIR.resolve()}:/etc/prometheus:ro",
+            "-v",
+            str((OBS_DIR.parents[1] / "vendor" / "ohho_ports" / "observability").resolve()) + ":/etc/ohho-ports:ro",
             "--entrypoint",
             "promtool",
             "prom/prometheus:v2.54.1",
@@ -232,6 +234,8 @@ def test_docker_headless_validation():
             "--rm",
             "-v",
             f"{PROMETHEUS_DIR.resolve()}:/etc/prometheus:ro",
+            "-v",
+            str((OBS_DIR.parents[1] / "vendor" / "ohho_ports" / "observability").resolve()) + ":/etc/ohho-ports:ro",
             "--entrypoint",
             "promtool",
             "prom/prometheus:v2.54.1",

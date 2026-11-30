@@ -27,6 +27,30 @@ from launch_ros.actions import Node
 from launch_ros.descriptions import ParameterValue
 from nav2_common.launch import RewrittenYaml
 
+def _load_ohho_ports():
+    """Load the vendored ohho-sdk port registry (ohho.ports/v1)."""
+    import importlib.util
+    from pathlib import Path
+
+    anchor = Path(__file__).resolve()
+    candidates = []
+    for parent in (anchor.parent, *anchor.parents):
+        candidates.append(parent / "ohho_ports.py")
+        candidates.append(parent / "vendor" / "ohho_ports" / "__init__.py")
+    for path in candidates:
+        if not path.is_file() or path.resolve() == anchor:
+            continue
+        spec = importlib.util.spec_from_file_location("ohho_ports_vendor", path)
+        if spec is None or spec.loader is None:
+            continue
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    raise ImportError("vendored ohho_ports was not found next to this file")
+
+
+_PORTS = _load_ohho_ports()
+
 # Spawn pose used by omnibot_bringup sim.launch.py (-x 0 -y 0, yaw 0).
 DEFAULT_INITIAL_POSE = {"x": 0.0, "y": 0.0, "yaw": 0.0}
 
@@ -135,7 +159,7 @@ def _launch(context, *args, **kwargs):
             output="screen",
             parameters=[
                 {
-                    "port": 8765,
+                    "port": _PORTS.FOXGLOVE,
                     "address": "0.0.0.0",
                     "use_sim_time": True,
                 }
@@ -189,7 +213,7 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "foxglove",
                 default_value="false",
-                description="Launch Foxglove bridge on port 8765",
+                description=f"Launch Foxglove bridge on port {_PORTS.FOXGLOVE}",
             ),
             DeclareLaunchArgument(
                 "route",

@@ -23,7 +23,7 @@ It includes sim.launch.py once, with:
 gui:=false keeps `-s --headless-rendering` in sim.launch.py. On the GPU
 compose file that path is Ogre2 EGL (the NVIDIA vendor library), not a
 window and not llvmpipe. vr:=true is the wrist, BEV, and chase cameras
-at 960x540 and 30 Hz, plus web_video_server on port 8080.
+at 960x540 and 30 Hz, plus web_video_server on port the web_video_server port.
 The include above passes arm:=true, so arm_sim_driver starts inside
 sim.launch.py. The arm:= argument on this file also includes
 omnibot_arm/launch/sim_arm.launch.py when it is installed. That file
@@ -31,7 +31,7 @@ mirrors /arm/joint_commands/out onto /arm/joint_states and does not start
 arm_sim_driver itself.
 
 rosbridge and web_video_server bind 0.0.0.0 inside the container so
-Docker can forward 9090 and 8080. Those sockets are not authenticated.
+Docker can forward the rosbridge port and the web_video_server port. Those sockets are not authenticated.
 The compose file publishes them on 127.0.0.1 only. sim.launch.py itself
 still defaults rosbridge_address to 127.0.0.1.
 
@@ -59,6 +59,30 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
+
+def _load_ohho_ports():
+    """Load the vendored ohho-sdk port registry (ohho.ports/v1)."""
+    import importlib.util
+    from pathlib import Path
+
+    anchor = Path(__file__).resolve()
+    candidates = []
+    for parent in (anchor.parent, *anchor.parents):
+        candidates.append(parent / "ohho_ports.py")
+        candidates.append(parent / "vendor" / "ohho_ports" / "__init__.py")
+    for path in candidates:
+        if not path.is_file() or path.resolve() == anchor:
+            continue
+        spec = importlib.util.spec_from_file_location("ohho_ports_vendor", path)
+        if spec is None or spec.loader is None:
+            continue
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    raise ImportError("vendored ohho_ports was not found next to this file")
+
+
+_PORTS = _load_ohho_ports()
 
 
 def _load_support():
@@ -304,14 +328,14 @@ def generate_launch_description():
                 default_value="true"
                 if _support.DEFAULT_VIDEO == "true"
                 else _support.DEFAULT_VIDEO,
-                description="Start web_video_server on port 8080.",
+                description=f"Start web_video_server on port {_PORTS.WEB_VIDEO_SERVER}.",
             ),
             DeclareLaunchArgument(
                 "rosbridge_address",
                 default_value="0.0.0.0",
                 description=(
                     "Bind address for rosbridge and web_video_server inside "
-                    "the container. 0.0.0.0 lets Docker publish 9090 and 8080. "
+                    f"the container. 0.0.0.0 lets Docker publish {_PORTS.ROSBRIDGE} and {_PORTS.WEB_VIDEO_SERVER}. "
                     "The compose file publishes those ports on 127.0.0.1 only. "
                     "There is no authentication on this socket. "
                     f"The support-module default is {_support.DEFAULT_BIND}. "

@@ -31,8 +31,32 @@ from launch.actions import DeclareLaunchArgument, ExecuteProcess, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
+def _load_ohho_ports():
+    """Load the vendored ohho-sdk port registry (ohho.ports/v1)."""
+    import importlib.util
+    from pathlib import Path
+
+    anchor = Path(__file__).resolve()
+    candidates = []
+    for parent in (anchor.parent, *anchor.parents):
+        candidates.append(parent / "ohho_ports.py")
+        candidates.append(parent / "vendor" / "ohho_ports" / "__init__.py")
+    for path in candidates:
+        if not path.is_file() or path.resolve() == anchor:
+            continue
+        spec = importlib.util.spec_from_file_location("ohho_ports_vendor", path)
+        if spec is None or spec.loader is None:
+            continue
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    raise ImportError("vendored ohho_ports was not found next to this file")
+
+
+_PORTS = _load_ohho_ports()
+
 # Kept in lockstep with ohho-gateway/tests/test_launch_snippet.py.
-OPT_OUT_WARNING = "OHHO-GATEWAY WARNING: gateway:=false exposes rosbridge (9090), foxglove (8765), and web_video_server (8080) on 0.0.0.0 WITHOUT authentication. Anyone on the network can drive the robot. Prefer the default gateway (bearer token + TLS)."
+OPT_OUT_WARNING = f"OHHO-GATEWAY WARNING: gateway:=false exposes rosbridge ({_PORTS.ROSBRIDGE}), foxglove ({_PORTS.FOXGLOVE}), and web_video_server ({_PORTS.WEB_VIDEO_SERVER}) on 0.0.0.0 WITHOUT authentication. Anyone on the network can drive the robot. Prefer the default gateway (bearer token + TLS)."
 
 
 def _parse_enabled(value: str, name: str) -> bool:
@@ -190,15 +214,15 @@ def generate_launch_description():
                 default_value="true",
                 description="Start web_video_server on web_video_port.",
             ),
-            DeclareLaunchArgument("rosbridge_port", default_value="9090"),
-            DeclareLaunchArgument("foxglove_port", default_value="8765"),
-            DeclareLaunchArgument("web_video_port", default_value="8080"),
+            DeclareLaunchArgument("rosbridge_port", default_value=f"{_PORTS.ROSBRIDGE}"),
+            DeclareLaunchArgument("foxglove_port", default_value=f"{_PORTS.FOXGLOVE}"),
+            DeclareLaunchArgument("web_video_port", default_value=f"{_PORTS.WEB_VIDEO_SERVER}"),
             DeclareLaunchArgument(
                 "gateway_bind",
                 default_value="0.0.0.0",
                 description="TLS listen address. Plain ws/http stays on 127.0.0.1.",
             ),
-            DeclareLaunchArgument("gateway_port", default_value="8443"),
+            DeclareLaunchArgument("gateway_port", default_value=f"{_PORTS.GATEWAY}"),
             DeclareLaunchArgument("gateway_plain_port", default_value="9080"),
             DeclareLaunchArgument(
                 "gateway_tls_only",

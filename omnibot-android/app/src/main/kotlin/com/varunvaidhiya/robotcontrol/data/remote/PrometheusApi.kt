@@ -1,5 +1,7 @@
 package com.varunvaidhiya.robotcontrol.data.remote
 
+import ohho.ports.OhhoPorts
+
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.varunvaidhiya.robotcontrol.data.models.PrometheusAlertsResult
@@ -14,7 +16,7 @@ class PrometheusApi @Inject constructor(
     private val okHttpClient: OkHttpClient,
     private val gson: Gson
 ) {
-    private fun baseUrl(ip: String) = "http://$ip:9090"
+    private fun baseUrl(ip: String) = "http://$ip:${OhhoPorts.PROMETHEUS}"
 
     fun queryInstant(ip: String, promql: String): PrometheusResult {
         val encoded = java.net.URLEncoder.encode(promql, "UTF-8")

@@ -10,6 +10,30 @@ from launch_ros.actions import Node
 from launch_ros.descriptions import ParameterValue
 from omnibot_hybrid.optional_package import PackageAvailable
 
+def _load_ohho_ports():
+    """Load the vendored ohho-sdk port registry (ohho.ports/v1)."""
+    import importlib.util
+    from pathlib import Path
+
+    anchor = Path(__file__).resolve()
+    candidates = []
+    for parent in (anchor.parent, *anchor.parents):
+        candidates.append(parent / "ohho_ports.py")
+        candidates.append(parent / "vendor" / "ohho_ports" / "__init__.py")
+    for path in candidates:
+        if not path.is_file() or path.resolve() == anchor:
+            continue
+        spec = importlib.util.spec_from_file_location("ohho_ports_vendor", path)
+        if spec is None or spec.loader is None:
+            continue
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    raise ImportError("vendored ohho_ports was not found next to this file")
+
+
+_PORTS = _load_ohho_ports()
+
 
 def _legacy_base(ekf_on):
     """Yahboom node only when ros2_control is off, so the port is opened once."""
@@ -53,12 +77,12 @@ def generate_launch_description():
     declare_use_rosbridge = DeclareLaunchArgument(
         "use_rosbridge",
         default_value="true",
-        description="Start rosbridge on 127.0.0.1:9090. LAN clients use ohho-gateway.",
+        description=f"Start rosbridge on 127.0.0.1:{_PORTS.ROSBRIDGE}. LAN clients use ohho-gateway.",
     )
     declare_use_foxglove = DeclareLaunchArgument(
         "use_foxglove",
         default_value="true",
-        description="Start foxglove on 127.0.0.1:8765. LAN clients use ohho-gateway.",
+        description=f"Start foxglove on 127.0.0.1:{_PORTS.FOXGLOVE}. LAN clients use ohho-gateway.",
     )
     # OHH-196: authenticated gateway is the default. gateway:=false is insecure.
     declare_gateway = DeclareLaunchArgument(

@@ -9,6 +9,30 @@ that the ports and the front camera still match this profile.
 
 import os
 
+def _load_ohho_ports():
+    """Load the vendored ohho-sdk port registry (ohho.ports/v1)."""
+    import importlib.util
+    from pathlib import Path
+
+    anchor = Path(__file__).resolve()
+    candidates = []
+    for parent in (anchor.parent, *anchor.parents):
+        candidates.append(parent / "ohho_ports.py")
+        candidates.append(parent / "vendor" / "ohho_ports" / "__init__.py")
+    for path in candidates:
+        if not path.is_file() or path.resolve() == anchor:
+            continue
+        spec = importlib.util.spec_from_file_location("ohho_ports_vendor", path)
+        if spec is None or spec.loader is None:
+            continue
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    raise ImportError("vendored ohho_ports was not found next to this file")
+
+
+_PORTS = _load_ohho_ports()
+
 LOOPBACK_ADDRESS = "127.0.0.1"
 
 DEFAULT_WORLD = "apartment"
@@ -23,8 +47,8 @@ DEFAULT_ARM = "false"
 DEFAULT_CAMERAS = "front"
 DEFAULT_TELEMETRY = "false"
 
-VIDEO_PORT = 8080
-ROSBRIDGE_PORT = 9090
+VIDEO_PORT = _PORTS.WEB_VIDEO_SERVER
+ROSBRIDGE_PORT = _PORTS.ROSBRIDGE
 
 GATEWAY_LAUNCH_NAME = "ohho_gateway.launch.py"
 ARM_LAUNCH_NAME = "sim_arm.launch.py"
@@ -78,7 +102,7 @@ def connectivity(gateway, gateway_launch_exists, rosbridge, video):
     """Who starts rosbridge and web_video_server.
 
     The gateway snippet, when it is installed and gateway is true, owns
-    both servers so port 9090 is claimed once. A missing snippet does not
+    both servers so port the rosbridge port is claimed once. A missing snippet does not
     turn the bind into 0.0.0.0; the sim profile still starts the servers.
     """
     gateway_on = truthy(gateway)

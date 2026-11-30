@@ -1,9 +1,11 @@
 package com.varunvaidhiya.robotcontrol.utils
 
+import ohho.ports.OhhoPorts
+
 object Constants {
     // Network
     const val DEFAULT_ROBOT_IP         = "192.168.1.100"
-    const val DEFAULT_ROSBRIDGE_PORT   = 9090
+    const val DEFAULT_ROSBRIDGE_PORT   = OhhoPorts.ROSBRIDGE
     const val CONNECTION_TIMEOUT_MS    = 10000L
 
     // Control
