@@ -1,0 +1,51 @@
+{
+  "schema": "ohho.taskgraph/v1",
+  "subtasks": [
+    {
+      "id": "go-kitchen",
+      "depends_on": [],
+      "backend": "nav2",
+      "params": {"waypoint": "kitchen"},
+      "preconditions": ["The apartment map is loaded and Nav2 is active."],
+      "success_check": "NavigateToPose to the kitchen waypoint reports succeeded."
+    },
+    {
+      "id": "approach-pick",
+      "depends_on": ["go-kitchen"],
+      "backend": "nav2",
+      "params": {
+        "x": 0.2,
+        "y": 1.6575,
+        "yaw": -1.5707963267948966,
+        "frame_id": "map",
+        "label": "pick_table"
+      },
+      "preconditions": ["The pick table is spawned at (0.20, 1.15). The kitchen waypoint is not within reach of that table."],
+      "success_check": "NavigateToPose to the pick-table approach pose reports succeeded."
+    },
+    {
+      "id": "pick-cube",
+      "depends_on": ["approach-pick"],
+      "backend": "vla",
+      "params": {
+        "task": "pick up the cube and place it in the bin",
+        "seed": 588
+      },
+      "preconditions": ["The policy is loaded and the cube and bin poses are readable."],
+      "success_check": "cube_in_bin from scripts/eval_pick_place.py is true."
+    },
+    {
+      "id": "return-bench",
+      "depends_on": ["pick-cube"],
+      "backend": "nav2",
+      "params": {"waypoint": "desk"},
+      "preconditions": ["The desk waypoint is the named pose nearest the desk."],
+      "success_check": "NavigateToPose to the desk waypoint reports succeeded."
+    }
+  ],
+  "router": {
+    "reason": "Go to the kitchen waypoint, then pick at the table. The kitchen waypoint is 2.15 m from the pick-table centre and about 1.66 m from the nearest table corner, so the pick uses the VLA eval approach pose in front of the table. Return uses the desk waypoint, the named pose nearest the desk.",
+    "confidence": 1.0
+  },
+  "source": "manual"
+}

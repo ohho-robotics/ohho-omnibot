@@ -15,6 +15,9 @@
   <depend>diagnostic_msgs</depend>
   <depend>rosgraph_msgs</depend>
   <depend>cv_bridge</depend>
+  <depend>nav2_msgs</depend>
+  <depend>action_msgs</depend>
+  <depend>tf2_ros</depend>
   <test_depend>python3-pytest</test_depend>
   <export>
     <build_type>ament_python</build_type>
