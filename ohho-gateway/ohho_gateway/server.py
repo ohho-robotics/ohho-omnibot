@@ -6,11 +6,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import datetime, timezone
 
 import aiohttp
 from aiohttp import WSMsgType, web
 
-from ohho_gateway.auth import presented_token, tokens_equal
+from ohho_gateway.auth import presented_token, token_is_expired, tokens_equal
 from ohho_gateway.proxy import (
     TOKEN_QUERY_PARAM,
     build_upstream_url,
@@ -29,6 +30,9 @@ ERROR_LOG = logging.getLogger("ohho_gateway")
 MAX_MESSAGE_BYTES = 8 * 1024 * 1024
 
 TOKEN_KEY: web.AppKey[str] = web.AppKey("token", str)
+# Unix timestamp. Negative means the configured token does not expire.
+EXPIRES_KEY: web.AppKey[float] = web.AppKey("token_expires_at", float)
+_NO_EXPIRY = -1.0
 ROSBRIDGE_KEY: web.AppKey[str] = web.AppKey("rosbridge_url", str)
 VIDEO_KEY: web.AppKey[str] = web.AppKey("video_url", str)
 FOXGLOVE_KEY: web.AppKey[str] = web.AppKey("foxglove_url", str)
@@ -68,7 +72,12 @@ async def auth_middleware(request: web.Request, handler):
     expected = request.app[TOKEN_KEY]
     query_token = request.query.get(TOKEN_QUERY_PARAM)
     provided = presented_token(request.headers.get("Authorization"), query_token)
-    if provided is None or not tokens_equal(provided, expected):
+    matched = provided is not None and tokens_equal(provided, expected)
+    deadline = request.app[EXPIRES_KEY]
+    expires_at = None
+    if deadline >= 0:
+        expires_at = datetime.fromtimestamp(deadline, tz=timezone.utc)
+    if not matched or token_is_expired(expires_at):
         return _unauthorized()
     return await handler(request)
 
@@ -307,6 +316,7 @@ def create_app(
     video_url: str,
     foxglove_url: str,
     webrtc_url: str | None = None,
+    token_expires_at: datetime | None = None,
 ) -> web.Application:
     """Build the gateway app. Every matched route requires a valid token."""
     register_secret(token)
@@ -315,6 +325,13 @@ def create_app(
         ACCESS_LOG.setLevel(logging.INFO)
     app = web.Application(middlewares=[access_middleware, auth_middleware])
     app[TOKEN_KEY] = token
+    if token_expires_at is None:
+        app[EXPIRES_KEY] = _NO_EXPIRY
+    else:
+        deadline = token_expires_at
+        if deadline.tzinfo is None:
+            deadline = deadline.replace(tzinfo=timezone.utc)
+        app[EXPIRES_KEY] = deadline.timestamp()
     app[ROSBRIDGE_KEY] = rosbridge_url
     app[VIDEO_KEY] = video_url
     app[FOXGLOVE_KEY] = foxglove_url

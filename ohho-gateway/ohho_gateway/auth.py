@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import os
 import secrets
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from ohho_gateway.errors import ConfigError
@@ -19,6 +20,8 @@ from ohho_gateway.errors import ConfigError
 TOKEN_QUERY_PARAM = "token"
 MIN_TOKEN_LENGTH = 16
 MAX_TOKEN_LENGTH = 512
+# Short-lived pairing code. Env tokens and explicit token files do not expire.
+PAIRING_TTL_S = 600
 _BEARER = "bearer"
 
 
@@ -88,26 +91,95 @@ def _write_token_file(path: Path, token: str) -> None:
         pass
 
 
+def pairing_expiry_path(pairing_file: Path) -> Path:
+    return pairing_file.with_name(pairing_file.name + ".expires")
+
+
+def format_expiry(moment: datetime) -> str:
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
+def parse_expiry(value: str) -> datetime:
+    text = value.strip()
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    parsed = datetime.fromisoformat(text)
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def token_is_expired(expires_at: datetime | None, now: datetime | None = None) -> bool:
+    """True when ``expires_at`` is set and ``now`` is at or past it."""
+    if expires_at is None:
+        return False
+    moment = now or datetime.now(timezone.utc)
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    deadline = expires_at if expires_at.tzinfo else expires_at.replace(tzinfo=timezone.utc)
+    return moment >= deadline
+
+
+def _read_expiry(path: Path) -> datetime | None:
+    if not path.is_file():
+        return None
+    try:
+        if path.stat().st_size > 80:
+            raise ConfigError("pairing expiry is not a timestamp")
+        raw = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ConfigError("cannot read pairing expiry") from exc
+    try:
+        return parse_expiry(raw)
+    except ValueError as exc:
+        raise ConfigError("pairing expiry is not a timestamp") from exc
+
+
+def _write_expiry(pairing_file: Path, moment: datetime) -> None:
+    _write_token_file(pairing_expiry_path(pairing_file), format_expiry(moment))
+
+
+def _new_pairing(pairing_file: Path, moment: datetime) -> tuple[str, datetime]:
+    token = generate_pairing_code()
+    deadline = (moment + timedelta(seconds=PAIRING_TTL_S)).astimezone(timezone.utc).replace(microsecond=0)
+    _write_token_file(pairing_file, token)
+    _write_expiry(pairing_file, deadline)
+    return token, deadline
+
+
 def resolve_token(
     *,
     env_token: str | None,
     token_file: Path | None,
     pairing_file: Path,
-) -> tuple[str, str]:
-    """Return ``(token, source)``.
+    now: datetime | None = None,
+) -> tuple[str, str, datetime | None]:
+    """Return ``(token, source, expires_at)``.
 
     ``source`` is ``env``, ``file``, ``pairing``, or ``generated``.
+    Env and an explicit token file do not expire. A pairing code does.
     Env and an explicit token file are not echoed on the operator banner.
     A generated or remembered pairing code is.
     """
+    moment = now or datetime.now(timezone.utc)
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
     if env_token is not None and env_token.strip() != "":
-        return validate_configured_token(env_token), "env"
+        return validate_configured_token(env_token), "env", None
     if token_file is not None:
         if not token_file.is_file():
             raise ConfigError(f"token file not found: {token_file}")
-        return _read_token_file(token_file), "file"
+        return _read_token_file(token_file), "file", None
     if pairing_file.is_file():
-        return _read_token_file(pairing_file), "pairing"
-    token = generate_pairing_code()
-    _write_token_file(pairing_file, token)
-    return token, "generated"
+        token = _read_token_file(pairing_file)
+        deadline = _read_expiry(pairing_expiry_path(pairing_file))
+        if deadline is None:
+            deadline = (moment + timedelta(seconds=PAIRING_TTL_S)).astimezone(timezone.utc).replace(microsecond=0)
+            _write_expiry(pairing_file, deadline)
+            return token, "pairing", deadline
+        if not token_is_expired(deadline, moment):
+            return token, "pairing", deadline
+    token, deadline = _new_pairing(pairing_file, moment)
+    return token, "generated", deadline
