@@ -403,9 +403,7 @@ Demos and updates: [YouTube](https://www.youtube.com/@varun.vaidhiya/videos) · 
 
 After a fresh clone, install the optional ECC Cursor adapter and Graphify CLI:
 
-```bash
-./scripts/setup-agent-tools.sh
-```
+Run `./scripts/setup-agent-tools.sh` (Windows: `.\scripts\setup-agent-tools.ps1`).
 
 Windows: `.\scripts\setup-agent-tools.ps1`.
 
