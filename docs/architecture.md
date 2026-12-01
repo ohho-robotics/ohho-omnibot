@@ -474,7 +474,7 @@ Honest gaps as of this branch; each item points at code or CI scope.
 | `omnibot-digital-twin` compose references a missing sim Dockerfile / install path. | [`docker-compose.yml`](../omnibot-digital-twin/docker/docker-compose.yml), [AGENTS.md](../AGENTS.md) |
 | rosbridge defaults to loopback; `rosbridge_address:=0.0.0.0` exposes an unauthenticated WebSocket. | [`sim.launch.py`](../omnibot-ros2/omnibot_bringup/launch/sim.launch.py) docstring and arguments |
 | Quest client uses MJPEG via `web_video_server`; WebRTC is roadmap-only. | [README roadmap](../README.md#roadmap) |
-| BOM prices and some mounts are not documented. | [README hardware table](../README.md#hardware-bill-of-materials), issue [#19](https://github.com/ohho-robotics/OmniBot/issues/19) |
+| BOM prices and some mounts are not documented. | [README hardware table](../README.md#hardware-bill-of-materials), issue [#19](https://github.com/ohho-robotics/ohho-omnibot/issues/19) |
 | Launch table parser reads static Python launch sources; dynamic `OpaqueFunction` node lists may be incomplete. | [`scripts/generate_architecture_launch_table.py`](../scripts/generate_architecture_launch_table.py) |
 
 ## Regenerating the launch table

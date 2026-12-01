@@ -2,7 +2,7 @@
 
 This folder was a second copy of the Meta Quest app. It was retired under OHH-192.
 
-The canonical Quest / VR app is [OhhO-VR](https://github.com/ohho-robotics/OhhO-VR).
+The canonical Quest / VR app is OhhO-VR (private Quest app repo).
 
 `Assets/Scripts` in this tree matched OhhO-VR (Unity 6000.5.2f1, changeset `eb73d3b415a1`). No ROS 2 launch file starts it, and CI does not build a Quest APK from it. The Unity project files were removed so this repository carries one pointer instead of a second VR app.
 

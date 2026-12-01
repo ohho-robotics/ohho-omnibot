@@ -68,7 +68,7 @@ Fill from `meta/filter_results.json` and `meta/info.json` after both sessions in
 
 ## Known issues
 
-Paste measured values. A blank means the measurement was not run. Sync JSON is the stdout of `python -m data_engine.scripts.measure_sync_jitter` (OHH-48). The OHH-48 [dataset_card_template.md](https://github.com/ohho-robotics/OmniBot/blob/ohh-48-lerobot-recorder/omnibot-ai-engines/data_engine/dataset_card_template.md) is the same paste target for jitter.
+Paste measured values. A blank means the measurement was not run. Sync JSON is the stdout of `python -m data_engine.scripts.measure_sync_jitter` (OHH-48). The OHH-48 [dataset_card_template.md](../../../omnibot-ai-engines/data_engine/dataset_card_template.md) is the same paste target for jitter.
 
 | Issue | This dataset |
 |---|---|
