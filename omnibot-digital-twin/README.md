@@ -39,7 +39,7 @@ omnibot-digital-twin/
 
 ### Option A — VS Code DevContainer
 
-Open this repository in VS Code with the Dev Containers extension installed and select **Reopen in Container**. The DevContainer configuration lives in [`.devcontainer/devcontainer.json`](../../.devcontainer/devcontainer.json) based on `Dockerfile.sim`, pre-building the ROS 2 workspace, configuring headless software rendering, and forwarding ports 8765 (Foxglove), 9090 (ROSBridge), and 8080 (Web Video Server).
+Open this repository in VS Code with the Dev Containers extension installed and select **Reopen in Container**. The DevContainer configuration lives in [`.devcontainer/devcontainer.json`](../.devcontainer/devcontainer.json) based on `Dockerfile.sim`, pre-building the ROS 2 workspace, configuring headless software rendering, and forwarding ports 8765 (Foxglove), 9090 (ROSBridge), and 8080 (Web Video Server).
 
 ### Option B — Docker Compose (headless)
 

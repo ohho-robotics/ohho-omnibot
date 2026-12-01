@@ -1,0 +1,50 @@
+name: Docs links
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  links:
+    name: Markdown link check
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # Public readers 404 on private ohho-os, ohho-sdk, console, and OhhO-VR repos.
+      # Match github.com/ohho-robotics/<repo> only, including repo names such as
+      # console.ohho-robotics.com. The product host console.ohho-robotics.com is
+      # not a GitHub repository path and must not match.
+      # ohho-omnibot and OmniBot are this repository and stay allowed.
+      - name: Reject private ohho-robotics repository links
+        run: |
+          set -euo pipefail
+          if grep -RInEi --include='*.md' 'github\.com/ohho-robotics/(ohho-os|ohho-sdk|console|OhhO-VR|ohho-vr)' .; then
+            echo "A markdown file links a private ohho-robotics repository."
+            exit 1
+          fi
+
+      - name: Lychee
+        uses: lycheeverse/lychee-action@v2.9.0
+        with:
+          fail: true
+          args: >-
+            --no-progress
+            --exclude localhost
+            --exclude 127.0.0.1
+            --exclude example.com
+            --exclude x.com
+            --exclude twitter.com
+            --exclude youtube.com
+            --exclude linkedin.com
+            --exclude huggingface.co
+            --accept '200..=299,429'
+            --max-retries 2
+            '**/*.md'

@@ -297,7 +297,7 @@ Sample 30 s run MCAP: attached to GitHub releases (under 50 MB, replays directly
 
 ## Hardware (bill of materials)
 
-These are the parts referenced in this repo's code and docs. Prices are not yet documented. Help fill them in via [#19](https://github.com/ohho-robotics/OmniBot/issues/19).
+These are the parts referenced in this repo's code and docs. Prices are not yet documented. Help fill them in via [#19](https://github.com/ohho-robotics/ohho-omnibot/issues/19).
 
 | Part | Qty | Where it is referenced | Approx. price |
 |---|---|---|---|
@@ -354,9 +354,9 @@ Prometheus, alert rules, Grafana dashboards, and Loki compose stack live in [`in
 ## Roadmap
 
 - [ ] Nav2 + slam_toolbox in Gazebo with named waypoints (in review: [#18](https://github.com/ohho-robotics/OmniBot/pull/18))
-- [ ] Hardware build guide and priced BOM ([#19](https://github.com/ohho-robotics/OmniBot/issues/19))
-- [ ] MuJoCo backend for `mujoco.launch.py` ([#24](https://github.com/ohho-robotics/OmniBot/issues/24)); Isaac backend after that
-- [ ] SO-100 arm support ([#26](https://github.com/ohho-robotics/OmniBot/issues/26))
+- [ ] Hardware build guide and priced BOM ([#19](https://github.com/ohho-robotics/ohho-omnibot/issues/19))
+- [ ] MuJoCo backend for `mujoco.launch.py` ([#24](https://github.com/ohho-robotics/ohho-omnibot/issues/24)); Isaac backend after that
+- [ ] SO-100 arm support ([#26](https://github.com/ohho-robotics/ohho-omnibot/issues/26))
 - [ ] WebRTC video for the Quest client (MJPEG today)
 - [ ] First tagged release, v0.1.0
 

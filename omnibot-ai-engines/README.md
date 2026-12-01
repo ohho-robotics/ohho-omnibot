@@ -9,10 +9,10 @@ the directory would drop modules that the ROS nodes import and that the
 private tree does not contain.
 
 The open-core recommendation, including the blob comparison from
-20 November 2026, is
-[ohho-os `docs/adr/0001-open-core-engines.md`](https://github.com/ohho-robotics/ohho-os/blob/main/docs/adr/0001-open-core-engines.md).
-That record is proposed. It does not relicense this tree. This directory
-stays under the Apache-2.0 licence of ohho-omnibot.
+20 November 2026, is that the OmniBot engines in this directory are the
+open part, and heavier engines live in private OhhO OS. That record is
+proposed. It does not relicense this tree. This directory stays under
+the Apache-2.0 licence of ohho-omnibot.
 
 ## What the ROS packages import from here
 
