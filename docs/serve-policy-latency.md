@@ -1,6 +1,6 @@
 # Serve policy latency (OHH-53)
 
-Policy inference for OmniBot can run in-process (`policy_node` + `lerobot_engine`) or remotely via **OhhO Serve** (`ohho serve --checkpoint hf://…` in [ohho-os](https://github.com/ohho-robotics/ohho-os)). The ROS path always publishes to `/arm/joint_commands`, which **arm_cmd_mux** forwards only when `/control_mode` is autonomous (`vla`, `nav2`, or `rl_nav`) and `/arm/cmd_mode` is `policy`. **PolicyGuard** clamps joint deltas before commands reach the mux.
+Policy inference for OmniBot can run in-process (`policy_node` + `lerobot_engine`) or remotely via **OhhO Serve** (`ohho serve --checkpoint hf://…`; see the [OhhO OS docs](https://ohho-robotics.com/docs/ohho-os/training)). The ROS path always publishes to `/arm/joint_commands`, which **arm_cmd_mux** forwards only when `/control_mode` is autonomous (`vla`, `nav2`, or `rl_nav`) and `/arm/cmd_mode` is `policy`. **PolicyGuard** clamps joint deltas before commands reach the mux.
 
 ## Endpoints (OhhO Serve)
 
