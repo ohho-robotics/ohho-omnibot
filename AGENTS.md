@@ -23,7 +23,7 @@ This repository stays Apache-2.0 and public. OhhO OS after the `last-apache-2.0`
 
 ## Agent tooling (ECC and Graphify)
 
-This repository includes a project-local ECC Cursor adapter under `.cursor/` and advisory Graphify config. After a fresh clone, install local tools and optionally build the knowledge graph:
+This repository includes a project-local ECC Cursor adapter under `.cursor/` and advisory Graphify config. After a fresh clone, install local tools, then build the Graphify prebuilt (required before reading code):
 
 ```bash
 ./scripts/setup-agent-tools.sh
@@ -35,7 +35,7 @@ Windows:
 .\scripts\setup-agent-tools.ps1
 ```
 
-Graphify is optional. If the `graphify` CLI is on your PATH and `graphify-out/graph.json` exists, you may use `graphify query`, `graphify path`, or `graphify explain` for codebase questions. If Graphify is not installed, use the normal repo tools. Do not fail a task because Graphify is missing. The generated `graphify-out/` directory is gitignored.
+Graphify is REQUIRED, not optional. Before reading code, the prebuilt knowledge graph must exist and be fresh: run the ensure script from the ohho-robotics workspace (`./scripts/graphify-ensure.sh`, Windows `scripts\graphify-ensure.ps1`), or `python <workspace>/scripts/graphify_build.py .` from this repo. If `graphify-out/graph.json` is missing or outdated, BUILD IT FIRST, then ask codebase questions with `graphify query "<question>"`, `graphify path "<A>" "<B>"`, `graphify explain "<concept>"`, or `graphify-out/GRAPH_REPORT.md` before falling back to grep and whole-file reads. Re-run the ensure script after changing code. The ohho-robotics workspace root also keeps a cross-repo graph linking every repository — query it from the workspace root for questions that span repos. Outside the workspace, install the CLI (`uv tool install graphifyy`) and run `graphify update .` (or the `/graphify` skill) to create the prebuilt. Do not silently skip it. The generated `graphify-out/` directory is gitignored.
 
 See [docs/agent-tools.md](docs/agent-tools.md).
 
