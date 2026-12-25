@@ -38,3 +38,11 @@ Windows:
 Graphify is optional. If the `graphify` CLI is on your PATH and `graphify-out/graph.json` exists, you may use `graphify query`, `graphify path`, or `graphify explain` for codebase questions. If Graphify is not installed, use the normal repo tools. Do not fail a task because Graphify is missing. The generated `graphify-out/` directory is gitignored.
 
 See [docs/agent-tools.md](docs/agent-tools.md).
+
+## Start from the latest main
+Do this before reading code, planning or editing in any git repository:
+1. Run `git fetch --prune origin`. Report the current branch and how many commits it is behind and ahead of the default branch (`origin/main` unless the remote says otherwise).
+2. Start new work on a fresh branch or worktree cut from `origin/main`. Never build on an old branch or one whose pull request is already merged. To continue unfinished work that is behind, bring it up to date first.
+3. Never discard or overwrite uncommitted or unpushed work to get up to date. If it is in the way, use a separate worktree or ask.
+4. In a folder holding several repositories, do this for each repository you touch.
+5. If the fetch fails, say so and stop before building.
