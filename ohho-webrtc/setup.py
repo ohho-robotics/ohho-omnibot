@@ -20,7 +20,7 @@ setup(
         ),
     ],
     install_requires=["setuptools", "numpy", "pyyaml"],
-    extras_require={"media": ["aiortc>=1.9"]},
+    extras_require={"media": ["aiortc>=1.9,<1.18"]},
     zip_safe=True,
     maintainer="Varun Vaidhiya",
     maintainer_email="varunvaidhiya@example.com",
