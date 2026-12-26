@@ -36,7 +36,6 @@ Results are only ``success``, ``collision``, ``timeout``, or ``intervention``.
 from __future__ import annotations
 
 import argparse
-import base64
 import json
 import math
 import os
@@ -47,7 +46,6 @@ import signal
 import subprocess
 import sys
 import time
-import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -237,11 +235,10 @@ class ZeroPolicy:
 
 
 class HttpServePolicy:
-    """Client for an already-running OhhO Serve ``POST /predict``.
+    """Client for an already-running OhhO Serve.
 
-    Matches the OHH-243 request fields (``instruction``, ``image_base64``,
-    ``config``) and reads ``action.vector``. Does not load weights and does
-    not start the server.
+    Sends the same request as ``policy_node`` through ``ServeClient``. Does not
+    load weights and does not start the server.
     """
 
     def __init__(
@@ -250,109 +247,35 @@ class HttpServePolicy:
         timeout_sec: float = 2.0,
         api_key: str = "",
     ):
+        engines = str(Path(__file__).resolve().parents[1] / "omnibot-ai-engines")
+        if engines not in sys.path:
+            sys.path.insert(0, engines)
+        from lerobot_engine.serve.client import ServeClient, ServeError
+
         self.base_url = base_url.rstrip("/")
-        self.timeout_sec = float(timeout_sec)
-        self.api_key = api_key
+        self._error = ServeError
+        self._client = ServeClient(
+            self.base_url, timeout_sec=timeout_sec, api_key=api_key
+        )
 
     def reset(self) -> None:
-        return None
+        """Drop the server's queued actions so a trial starts clean."""
+        try:
+            self._client.reset()
+        except self._error as exc:
+            raise EvalError(f"OhhO Serve reset failed: {exc}") from exc
 
     def select_action(self, obs: Mapping[str, Any]) -> tuple[float, ...]:
-        instruction = str(obs.get(TASK_KEY) or TASK_NAME)
-        image = obs.get(WRIST_KEY)
-        payload: dict[str, Any] = {
-            "instruction": instruction,
-            "image_base64": encode_image_b64(image),
-            "config": {},
-        }
-        bev = obs.get(BEV_KEY)
-        if bev is not None:
-            payload["config"] = {
-                "bev_image_b64": encode_image_b64(bev),
-                "bev_shape": list(image_hwc_shape(bev)),
-            }
-        body = json.dumps(payload).encode("utf-8")
-        headers = {"Content-Type": "application/json"}
-        if self.api_key:
-            headers["X-API-Key"] = self.api_key
-        request = urllib.request.Request(
-            f"{self.base_url}/predict",
-            data=body,
-            method="POST",
-            headers=headers,
-        )
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout_sec) as response:
-                raw = response.read()
-        except urllib.error.URLError as exc:
-            raise EvalError(f"OhhO Serve unreachable at {self.base_url}: {exc}") from exc
-        document = json.loads(raw.decode("utf-8"))
-        action = document.get("action", {})
-        if isinstance(action, Mapping):
-            vector = action.get("vector", action.get("action"))
-        else:
-            vector = action
-        if vector is None:
-            raise EvalError(f"Serve /predict returned no action: {document!r}")
-        return _as_action(vector)
-
-
-def image_hwc_uint8(image: Any) -> bytes:
-    """OHH-243 Serve body: HWC uint8 bytes, CHW float batches transposed."""
-    if image is None:
-        return bytes((0, 0, 0))
-    if isinstance(image, (bytes, bytearray)):
-        return bytes(image)
-    try:
-        import numpy as np
-    except ImportError:
-        np = None  # type: ignore[assignment]
-    if np is not None:
-        array = np.asarray(image)
-        if array.ndim >= 2:
-            if array.ndim == 4:
-                array = array[0]
-            if (
-                array.ndim == 3
-                and array.shape[0] in (1, 3)
-                and array.shape[-1] not in (1, 3)
-            ):
-                array = np.transpose(array, (1, 2, 0))
-            if array.dtype != np.uint8:
-                peak = float(np.max(array)) if array.size else 0.0
-                if peak <= 1.0:
-                    array = np.clip(array, 0.0, 1.0) * 255.0
-                array = array.astype(np.uint8)
-            return np.ascontiguousarray(array).tobytes()
-    flat = _flatten_numbers(image)
-    if not flat:
-        return bytes((0, 0, 0))
-    peak = max(flat)
-    if peak <= 1.0:
-        return bytes(max(0, min(255, int(round(value * 255.0)))) for value in flat)
-    return bytes(max(0, min(255, int(round(value)))) for value in flat)
-
-
-def image_hwc_shape(image: Any) -> tuple[int, ...]:
-    try:
-        import numpy as np
-    except ImportError:
-        return ()
-    array = np.asarray(image)
-    if array.ndim == 4:
-        array = array[0]
-    if array.ndim == 3 and array.shape[0] in (1, 3) and array.shape[-1] not in (1, 3):
-        array = np.transpose(array, (1, 2, 0))
-    if array.ndim < 2:
-        return ()
-    return tuple(int(dim) for dim in array.shape)
-
-
-def encode_image_b64(image: Any) -> str:
-    """Base64 of :func:`image_hwc_uint8`."""
-    if isinstance(image, str):
-        return image
-    return base64.b64encode(image_hwc_uint8(image)).decode("ascii")
+            vector, _latency = self._client.predict(
+                str(obs.get(TASK_KEY) or TASK_NAME),
+                obs.get(WRIST_KEY),
+                bev_image=obs.get(BEV_KEY),
+                state=obs.get(STATE_KEY),
+            )
+        except self._error as exc:
+            raise EvalError(f"Serve /predict failed: {exc}") from exc
+        return _as_action(vector.tolist())
 
 
 def _flatten_numbers(value: Any) -> list[float]:
