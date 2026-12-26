@@ -423,6 +423,7 @@ def test_serve_policy_posts_predict_and_reads_the_vector():
                 harness.TASK_KEY: harness.TASK_NAME,
                 harness.WRIST_KEY: [[9, 8, 7]],
                 harness.BEV_KEY: [[1, 2, 3]],
+                harness.STATE_KEY: [[0.5] * 9],
             }
         )
     finally:
@@ -432,19 +433,10 @@ def test_serve_policy_posts_predict_and_reads_the_vector():
     assert len(action) == 9
     body = server.bodies[0]
     assert body["instruction"] == harness.TASK_NAME
-    assert "image_base64" in body
-    assert "bev_image_b64" in body["config"]
+    assert sorted(body["images"]) == ["bev", "wrist"]
+    assert base64.b64decode(body["images"]["wrist"])[:2] == b"\xff\xd8"  # JPEG
+    assert body["state"] == [0.5] * 9
     assert server.keys == ["unit-test-key"]
-
-
-def test_encode_image_is_hwc_uint8():
-    numpy = pytest.importorskip("numpy")
-    chw = numpy.zeros((1, 3, 2, 2), dtype=numpy.float32)
-    chw[0, 0, 0, 0] = 1.0
-    raw = base64.b64decode(harness.encode_image_b64(chw))
-    assert list(raw[:3]) == [255, 0, 0]
-    assert len(raw) == 2 * 2 * 3
-    assert list(base64.b64decode(harness.encode_image_b64([9, 8, 7]))) == [9, 8, 7]
 
 
 def test_gz_transport_reset_and_pose_parse_without_ros():

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import os
 import sys
 import time
@@ -178,5 +179,43 @@ def test_mock_serve_latency_benchmark_cpu():
             samples.append((time.perf_counter() - t0) * 1000.0)
         p50 = float(np.percentile(samples, 50))
         assert p50 < 50.0, f"mock serve p50 too high: {p50:.2f} ms"
+    finally:
+        server.stop()
+
+
+def test_serve_adapter_sends_both_cameras_and_state_and_resets():
+    server = MockServeServer(action_vector=[0.1] * 9)
+    server.start()
+    try:
+        adapter = make_policy(
+            "serve",
+            checkpoint="checkpoints/a",
+            serve_url=server.base_url,
+            timeout_sec=2.0,
+        )
+        frame = np.full((1, 3, 24, 32), 0.5, dtype=np.float32)
+        adapter.select_action(
+            {
+                "observation.images.wrist": frame,
+                "observation.images.bev": frame,
+                "observation.state": np.arange(9, dtype=np.float32)[None, :],
+                "task": "pick the cube",
+            }
+        )
+        sent = server.last_request
+        assert sorted(sent["images"]) == ["bev", "wrist"]
+        assert base64.b64decode(sent["images"]["bev"])[:2] == b"\xff\xd8"
+        assert sent["state"] == [float(i) for i in range(9)]
+        adapter.reset()
+        assert server.reset_count == 1
+
+        # A second checkpoint replaces the one the server already holds.
+        make_policy(
+            "serve",
+            checkpoint="checkpoints/b",
+            serve_url=server.base_url,
+            timeout_sec=2.0,
+        )
+        assert server.model_path == "checkpoints/b"
     finally:
         server.stop()

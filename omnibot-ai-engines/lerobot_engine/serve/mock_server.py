@@ -27,6 +27,8 @@ class MockServeServer:
         self.action_vector = action_vector or [0.0] * 9
         self.model_loaded = False
         self.model_path = ""
+        self.reset_count = 0
+        self.last_request: dict[str, Any] = {}
         self._predict_count = 0
         self._latency_ms_total = 0.0
         self._httpd: ThreadingHTTPServer | None = None
@@ -71,6 +73,7 @@ class MockServeServer:
                             "status": "ok",
                             "model_loaded": server.model_loaded,
                             "device": "mock",
+                            "model_path": server.model_path,
                         },
                     )
                     return
@@ -104,6 +107,10 @@ class MockServeServer:
                 path = urlparse(self.path).path
                 length = int(self.headers.get("Content-Length", "0"))
                 raw = self.rfile.read(length) if length else b""
+                if path == "/reset":
+                    server.reset_count += 1
+                    self._json(200, {"status": "reset"})
+                    return
                 if path == "/load_model":
                     qs = parse_qs(urlparse(self.path).query)
                     model_path = (qs.get("model_path") or [""])[0]
@@ -132,6 +139,7 @@ class MockServeServer:
                         req = json.loads(raw.decode("utf-8")) if raw else {}
                     except json.JSONDecodeError:
                         req = {}
+                    server.last_request = req
                     instruction = req.get("instruction", "")
                     latency_ms = (time.perf_counter() - t0) * 1000.0
                     server._predict_count += 1
