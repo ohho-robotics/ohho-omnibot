@@ -1,5 +1,8 @@
-# Shell scripts must keep LF so they run on Linux when checked out on Windows.
+# Scripts must keep LF so they run on Linux when checked out on Windows.
+# A CR after the shebang makes the kernel look for `python3\r` (exit 127).
 *.sh text eol=lf
+*.py text eol=lf
+gradlew text eol=lf
 # Sourced by scripts/net_env.sh. CRLF makes bash treat `then` as a different word.
 omnibot-ros2/omnibot_bringup/config/ros_domain.env text eol=lf
 # Vendored ohho-os descriptor. Must stay LF and byte-identical to the source vector.
