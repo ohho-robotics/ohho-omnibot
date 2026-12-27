@@ -26,3 +26,15 @@ ros2 run omnibot_bringup program_supervisor.py --ros-args \
   -p sim:=true \
   -p programs_yaml:=$(ros2 pkg prefix omnibot_bringup)/share/omnibot_bringup/config/programs.yaml
 ```
+
+## Depth cloud preview
+
+`robot.launch.py` also runs `cloud_preview.py`. It publishes `/ohho/view/points`
+(`sensor_msgs/PointCloud2`, xyz only, in `base_footprint`): at most 15000 points,
+twice a second. It reads `/camera/depth/points` only while something subscribes
+to the preview, so it costs nothing when the View page is not showing the cloud.
+Parameters: `input_topic`, `base_frame`, `cloud_frame`, `max_points`, `rate_hz`.
+
+Gazebo names `depth_camera_optical_frame` on the cloud but fills it with
+forward-facing axes, so in the simulator set `cloud_frame:=depth_camera_link`.
+The default sim also has no depth camera (`minimal_sensors:=true`).
