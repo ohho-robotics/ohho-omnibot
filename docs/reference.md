@@ -147,7 +147,7 @@ Eight frames from `/camera/front/image_raw` saved by that test (`OMNIBOT_SIM_FRA
 
 ## Teleop from the website
 
-The OhhO website's Connect page can drive the sim over rosbridge. Start the flat Gazebo world, then open Connect and set the ROSBridge URL to `ws://localhost:9090`. rosbridge listens on localhost only by default; `rosbridge_address:=0.0.0.0` exposes it on the network without authentication. The launch does not exit, so the docs-test job skips this fence.
+The OhhO website's sim page can drive the sim over rosbridge. Start the flat Gazebo world, then open the sim page, choose Gazebo, paste the pairing code the launch prints and connect to `ws://127.0.0.1:9090`. rosbridge listens on localhost only by default; `rosbridge_address:=0.0.0.0` exposes it on the network, where clients need the pairing code. The launch does not exit, so the docs-test job skips this fence.
 
 ```bash
 ros2 launch omnibot_bringup sim.launch.py world:=flat

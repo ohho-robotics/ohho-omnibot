@@ -636,7 +636,7 @@ def generate_launch_description():
                 description=(
                     "Interface rosbridge_websocket binds. "
                     "127.0.0.1 is loopback only. "
-                    "0.0.0.0 exposes it on the network; see native_lan. "
+                    "0.0.0.0 exposes it on the network, where clients need the pairing code. "
                     "vr:=true also binds web_video_server to this address."
                 ),
             ),

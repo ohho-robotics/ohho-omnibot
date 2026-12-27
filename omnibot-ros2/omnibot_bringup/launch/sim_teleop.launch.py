@@ -107,7 +107,7 @@ def generate_launch_description():
                 description=(
                     "Interface rosbridge_websocket binds. "
                     "127.0.0.1 is loopback only. "
-                    "0.0.0.0 exposes it on the network without authentication."
+                    "0.0.0.0 exposes it on the network, where clients need the pairing code."
                 ),
             ),
             DeclareLaunchArgument(
