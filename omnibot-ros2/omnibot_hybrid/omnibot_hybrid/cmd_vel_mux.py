@@ -15,7 +15,10 @@ Topic routing
 
   Mode control:
     /control_mode     ← std_msgs/String  "nav2" | "vla" | "teleop" | "rl_nav"
-    /emergency_stop   ← std_msgs/Bool    true holds every source and zeros output
+    /emergency_stop   ← std_msgs/Bool    true holds every source and zeros output.
+                                         false does not release it
+    /ohho/safety/state ← std_msgs/String reports /ohho/estop_reset, which is the
+                                         only release. The mode is teleop after it
 
   Staleness:
     source_timeout_s  default 0.3 s (may be lowered; longer values clamp to
@@ -45,8 +48,11 @@ from omnibot_hybrid.stream_gate import (
     normalize_mode,
 )
 
+from omnibot_hybrid.stop_latch import TOPIC_SAFETY_STATE
+
 import rclpy
 from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from geometry_msgs.msg import Twist
 from std_msgs.msg import Bool, String
 
@@ -54,6 +60,14 @@ from std_msgs.msg import Bool, String
 # published on the first tick at or after source_timeout_s, so it is out
 # by at most one tick after the timeout.
 SOURCE_STALE_TICK_S = 0.05
+
+# Matches the teleop_safety publisher, so a mux that starts late still learns
+# about a stop that is already latched.
+SAFETY_STATE_QOS = QoSProfile(
+    depth=10,
+    reliability=ReliabilityPolicy.RELIABLE,
+    durability=DurabilityPolicy.TRANSIENT_LOCAL,
+)
 
 
 class CmdVelMux(Node):
@@ -100,6 +114,9 @@ class CmdVelMux(Node):
         self.create_subscription(Twist, "/cmd_vel/rl", self._rl_nav_cb, 10)
         self.create_subscription(String, "/control_mode", self._mode_cb, 10)
         self.create_subscription(Bool, "/emergency_stop", self._estop_cb, 10)
+        self.create_subscription(
+            String, TOPIC_SAFETY_STATE, self._safety_state_cb, SAFETY_STATE_QOS
+        )
 
         # ── Output ────────────────────────────────────────────────────────────
         self._out_pub = self.create_publisher(Twist, "/cmd_vel/out", 10)
@@ -131,6 +148,12 @@ class CmdVelMux(Node):
         previous = self._gate.mode
         if not self._gate.set_mode(msg.data):
             shown = msg.data.strip().lower() if isinstance(msg.data, str) else msg.data
+            if self._gate.emergency_stop and normalize_mode(msg.data):
+                self.get_logger().warn(
+                    f'Mode "{shown}" refused: emergency stop is latched. '
+                    "Call /ohho/estop_reset, then select the mode again."
+                )
+                return
             self.get_logger().warn(
                 f'Unknown mode "{shown}" ignored. Valid: {self.VALID_MODES}'
             )
@@ -144,12 +167,27 @@ class CmdVelMux(Node):
             self._publish_active_mode()
 
     def _estop_cb(self, msg: Bool) -> None:
+        was_stopped = self._gate.emergency_stop
         self._gate.set_emergency_stop(msg.data)
+        self._after_stop_input(was_stopped)
+
+    def _safety_state_cb(self, msg: String) -> None:
+        was_stopped = self._gate.emergency_stop
+        self._gate.note_safety_state(msg.data)
+        self._after_stop_input(was_stopped)
+
+    def _after_stop_input(self, was_stopped: bool) -> None:
         if self._gate.take_base_stop():
-            self.get_logger().warn("Emergency stop — zeroing /cmd_vel/out.")
+            self.get_logger().warn(
+                "Emergency stop latched — zeroing /cmd_vel/out until "
+                "/ohho/estop_reset."
+            )
             self._publish_zero_twist()
-        elif not msg.data:
-            self.get_logger().info("Emergency stop cleared.")
+            self._publish_active_mode()
+        elif was_stopped and not self._gate.emergency_stop:
+            self.get_logger().info(
+                "Emergency stop reset. Mode is teleop until another is selected."
+            )
 
     def _publish_zero_twist(self) -> None:
         self._out_pub.publish(Twist())

@@ -94,6 +94,10 @@ class AgentHarness:
     # ------------------------------------------------------------------
     def submit_goal(self, goal: Union[Goal, str]) -> Goal:
         g = Goal(text=goal) if isinstance(goal, str) else goal
+        if self._estop:
+            g.status = GoalStatus.CANCELLED
+            self._log(f"goal refused, emergency stop is active: {g.text!r}")
+            return g
         self._queue.append(g)
         self._log(f"goal queued: {g.text!r} ({g.id})")
         return g
@@ -104,6 +108,12 @@ class AgentHarness:
 
     def set_emergency_stop(self, engaged: bool) -> None:
         self._estop = engaged
+        if engaged:
+            # A goal queued before the stop must not start when it is released.
+            while self._queue:
+                dropped = self._queue.popleft()
+                dropped.status = GoalStatus.CANCELLED
+                self._log(f"goal {dropped.id} dropped: emergency stop")
         self._log(f"emergency stop {'ENGAGED' if engaged else 'cleared'}")
 
     def cancel_current(self, reason: str = "operator cancel") -> None:
@@ -159,7 +169,7 @@ class AgentHarness:
             if self.phase is HarnessPhase.WAIT_HUMAN and self._human_reply is None:
                 break
             if self._estop and self.phase is HarnessPhase.IDLE:
-                break  # estopped: queued goals wait until estop clears
+                break  # estopped: nothing starts
             if (
                 self.phase is HarnessPhase.IDLE
                 and not self._queue

@@ -38,6 +38,13 @@ from omnibot_hybrid.stream_gate import (  # noqa: E402
 from omnibot_rl.arm_stream_gate import ArmStreamGate  # noqa: E402
 
 
+def _reset(gate):
+    """Release the stop the way teleop_safety reports /ohho/estop_reset."""
+    gate.set_emergency_stop(False)
+    gate.note_safety_state('{"latched": true, "reason": "estop"}')
+    gate.note_safety_state('{"latched": false, "reason": ""}')
+
+
 def test_launch_starts_in_teleop():
     text = LAUNCH.read_text(encoding="utf-8")
     assert 'parameters=[{"default_mode": "teleop"}]' in text
@@ -120,8 +127,10 @@ def test_emergency_stop_stops_both_streams_within_one_call():
 
     base.set_emergency_stop(False)
     arm.set_emergency_stop(False)
-    assert base.base_allows("nav2") is True
-    assert arm.allows("rl_arm") is True
+    assert base.base_allows("nav2") is False
+    assert base.base_allows("teleop") is False
+    assert arm.allows("rl_arm") is False
+    assert arm.allows("teleop") is False
 
 
 def test_unknown_mode_is_ignored():
@@ -143,7 +152,7 @@ def test_teleop_arm_forwarded_only_in_teleop_when_estop_clear():
 
     arm.set_emergency_stop(True)
     assert arm.allows("teleop") is False
-    arm.set_emergency_stop(False)
+    _reset(arm)
     assert arm.allows("teleop") is True
 
     for mode in ("vla", "nav2"):
@@ -250,6 +259,10 @@ def test_cmd_vel_mux_wrapper_without_ros():
         rclpy.shutdown = lambda *a, **k: None
         rclpy.spin = lambda *a, **k: None
         node_mod = _pkg("rclpy.node")
+        qos = _pkg("rclpy.qos")
+        qos.QoSProfile = lambda *a, **k: None
+        qos.DurabilityPolicy = SimpleNamespace(TRANSIENT_LOCAL=1)
+        qos.ReliabilityPolicy = SimpleNamespace(RELIABLE=1)
 
         class Pub:
             def __init__(self):
@@ -363,6 +376,10 @@ def test_arm_cmd_mux_wrapper_without_ros():
         rclpy.shutdown = lambda *a, **k: None
         rclpy.spin = lambda *a, **k: None
         node_mod = _pkg("rclpy.node")
+        qos = _pkg("rclpy.qos")
+        qos.QoSProfile = lambda *a, **k: None
+        qos.DurabilityPolicy = SimpleNamespace(TRANSIENT_LOCAL=1)
+        qos.ReliabilityPolicy = SimpleNamespace(RELIABLE=1)
 
         class Pub:
             def __init__(self):
@@ -500,6 +517,13 @@ def test_arm_cmd_mux_wrapper_without_ros():
         clear = BoolMsg()
         clear.data = False
         node._estop_cb(clear)
+        teleop_cb(cmd)
+        assert node._out_pub.msgs == []
+        state = StringMsg()
+        state.data = '{"armed": false, "latched": true, "reason": "estop"}'
+        node._safety_state_cb(state)
+        state.data = '{"armed": true, "latched": false, "reason": ""}'
+        node._safety_state_cb(state)
         node._control_mode_cb(back)
         node._out_pub.msgs.clear()
         teleop_cb(cmd)
@@ -529,6 +553,10 @@ def test_cmd_vel_mux_mode_switch_zeros_output_without_ros():
         rclpy.shutdown = lambda *a, **k: None
         rclpy.spin = lambda *a, **k: None
         node_mod = _pkg("rclpy.node")
+        qos = _pkg("rclpy.qos")
+        qos.QoSProfile = lambda *a, **k: None
+        qos.DurabilityPolicy = SimpleNamespace(TRANSIENT_LOCAL=1)
+        qos.ReliabilityPolicy = SimpleNamespace(RELIABLE=1)
 
         class Pub:
             def __init__(self):
@@ -648,7 +676,7 @@ def test_teleop_joint_source_forwards_only_in_teleop_and_estop_blocks_it():
     arm.set_emergency_stop(True)
     assert arm.allows("teleop") is False
     assert arm.allows("rl_arm") is False
-    arm.set_emergency_stop(False)
+    _reset(arm)
     assert arm.set_control_mode("teleop") is True
     assert arm.allows("teleop") is True
     assert arm.allows("policy") is False
@@ -733,6 +761,10 @@ def test_cmd_vel_mux_source_timeout_zeros_once_without_ros():
         rclpy.shutdown = lambda *a, **k: None
         rclpy.spin = lambda *a, **k: None
         node_mod = _pkg("rclpy.node")
+        qos = _pkg("rclpy.qos")
+        qos.QoSProfile = lambda *a, **k: None
+        qos.DurabilityPolicy = SimpleNamespace(TRANSIENT_LOCAL=1)
+        qos.ReliabilityPolicy = SimpleNamespace(RELIABLE=1)
 
         class Pub:
             def __init__(self):

@@ -103,9 +103,22 @@ class TestHarnessLoop(unittest.TestCase):
         self.assertEqual(goal.status, GoalStatus.CANCELLED)
         self.assertIn("cancel_mission", log)
         # Estopped harness will not start queued goals.
-        harness.submit_goal("another")
+        refused = harness.submit_goal("another")
         harness.run_until_idle()
         self.assertIs(harness.phase, HarnessPhase.IDLE)
+        self.assertEqual(refused.status, GoalStatus.CANCELLED)
+
+    def test_goals_queued_before_a_stop_do_not_start_after_it(self):
+        reasoner = ScriptedReasoner(
+            lambda g, w, c, h: Plan(calls=[ToolCall("navigate_to", {"location": "x"})])
+        )
+        harness, log = build(reasoner)
+        waiting = harness.submit_goal("drive later")
+        harness.set_emergency_stop(True)
+        harness.set_emergency_stop(False)
+        harness.run_until_idle()
+        self.assertEqual(waiting.status, GoalStatus.CANCELLED)
+        self.assertEqual(log, [])
 
     def test_low_level_action_blocked_by_verifier(self):
         plans = [Plan(calls=[ToolCall("drive", {"vx": 0.1})]), Plan(goal_complete=True)]

@@ -4,7 +4,9 @@
 are not forwarded while the mode is teleop. The teleop source is forwarded
 in teleop mode. Switching between any two different modes marks one zero
 Twist to publish in that same call. Raising emergency stop blocks every
-source and marks one zero Twist to publish in that same call.
+source and marks one zero Twist to publish in that same call. The stop
+stays latched until ``/ohho/estop_reset`` succeeds (see ``stop_latch``), and
+it returns the mode to teleop, so autonomy has to be selected again.
 
 After a source has been forwarded, ``poll_staleness`` reports once when that
 active source has been silent for ``source_timeout_s``. The wrapper publishes
@@ -14,6 +16,8 @@ non-numeric values stay at 0.3 s so the watchdog cannot be turned off.
 """
 
 import math
+
+from omnibot_hybrid.stop_latch import StopLatch
 
 DEFAULT_MODE = "teleop"
 VALID_MODES = ("nav2", "vla", "teleop", "rl_nav")
@@ -72,7 +76,7 @@ class StreamGate:
     def __init__(self, mode=DEFAULT_MODE, source_timeout_s=DEFAULT_SOURCE_TIMEOUT_S):
         normalized = normalize_mode(mode)
         self.mode = normalized if normalized is not None else DEFAULT_MODE
-        self.emergency_stop = False
+        self._stop = StopLatch()
         self._base_stop = False
         self.source_timeout_s, self.source_timeout_warning = resolve_source_timeout_s(
             source_timeout_s
@@ -80,10 +84,21 @@ class StreamGate:
         self._last_forward_s = {}
         self._stale_zeroed = set()
 
+    @property
+    def emergency_stop(self):
+        """True from the stop until the reset service has cleared it."""
+        return self._stop.latched
+
     def set_mode(self, raw):
-        """Apply a ``/control_mode`` string. Unknown values are ignored."""
+        """Apply a ``/control_mode`` string.
+
+        Unknown values are ignored. Autonomous modes are refused while the
+        emergency stop is latched.
+        """
         mode = normalize_mode(raw)
         if mode is None:
+            return False
+        if self.emergency_stop and mode != DEFAULT_MODE:
             return False
         previous = self.mode
         self.mode = mode
@@ -94,11 +109,18 @@ class StreamGate:
         return True
 
     def set_emergency_stop(self, active):
-        """Latch or clear ``/emergency_stop``. A rising edge zeros the base."""
-        active = bool(active)
-        if active and not self.emergency_stop:
-            self._base_stop = True
-        self.emergency_stop = active
+        """Apply ``/emergency_stop``. True latches. False does not release."""
+        if self._stop.on_emergency_stop(bool(active)):
+            self._enter_stop()
+
+    def note_safety_state(self, raw):
+        """Apply ``/ohho/safety/state``, which reports a completed reset."""
+        if self._stop.on_safety_state(raw):
+            self._enter_stop()
+
+    def _enter_stop(self):
+        self.mode = DEFAULT_MODE
+        self._base_stop = True
 
     def take_base_stop(self):
         """True once when this call must publish a zero Twist, then clears."""

@@ -38,6 +38,7 @@ def main() -> int:
         "omnibot-ros2/omnibot_bringup/test/test_unbuilt_launch.py",
         "omnibot-ros2/omnibot_bringup/test/test_teleop_default.py",
         "omnibot-ros2/omnibot_bringup/test/test_teleop_safety.py",
+        "omnibot-ros2/omnibot_bringup/test/test_stop_latch.py",
         "omnibot-ros2/omnibot_bringup/test/test_pick_place_spawn.py",
         "omnibot-ros2/omnibot_bringup/test/test_descriptor.py",
         "omnibot-ros2/omnibot_bringup/test/test_sim_cameras.py",

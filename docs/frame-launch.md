@@ -83,7 +83,7 @@ The flagship stack coordinates motion, perception, and state through a multiplex
 |---|---|---|---|---|
 | `/control_mode` | `std_msgs/msg/String` | `mission_planner` / User | `cmd_vel_mux`, `arm_cmd_mux` | Mode selector (`teleop`, `nav2`, `vla`, `rl_nav`) |
 | `/control_mode/active` | `std_msgs/msg/String` | `cmd_vel_mux` | Mission / Telemetry | Confirmed active multiplexer mode |
-| `/emergency_stop` | `std_msgs/msg/Bool` | User / UI / Monitor | Muxes, `arm_driver_node` | Latches zero-velocity stop and arm torque drop |
+| `/emergency_stop` | `std_msgs/msg/Bool` | User / UI / Monitor | Muxes, `mission_planner`, base driver, `arm_driver_node` | Latches zero-velocity stop until `/ohho/estop_reset`, and arm torque drop until `/arm/enable` |
 | `/mission/command` | `std_msgs/msg/String` | Agent / Orchestrator | `mission_planner` | Compound missions (e.g. `navigate:kitchen,vla:find cup`) |
 | `/mission/status` | `std_msgs/msg/String` | `mission_planner` | User / Telemetry | Execution progress of composite mission |
 | `/mission/cancel` | `std_msgs/msg/String` | User / UI | `mission_planner` | Abort signal for active missions |

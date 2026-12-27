@@ -161,6 +161,7 @@ Next trial:
 
 ```bash
 ros2 topic pub --once /emergency_stop std_msgs/msg/Bool "data: false"
+ros2 service call /ohho/estop_reset std_srvs/srv/Trigger
 ros2 topic pub --once /arm/enable std_msgs/msg/Bool "data: true"
 ros2 topic pub --once /control_mode std_msgs/msg/String "data: 'vla'"
 ros2 topic pub --once /policy/enable std_msgs/msg/Bool "data: true"

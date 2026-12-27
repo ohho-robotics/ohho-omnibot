@@ -5,9 +5,13 @@ hand IK and Android joint teleop) is forwarded only while ``/control_mode``
 is teleop and ``/emergency_stop`` is clear. Policy (``/arm/joint_commands/policy``,
 plus the deprecated alias ``/arm/joint_commands``) and RL arm commands stay
 idle until ``/control_mode`` is vla, nav2, or rl_nav. ``/emergency_stop``
-blocks every arm source on the same call. Base teleop is a separate topic
+blocks every arm source on the same call, stays latched until
+``/ohho/estop_reset`` succeeds (see ``stop_latch``), and returns the control
+mode to teleop, so autonomy has to be selected again. Base teleop is a separate topic
 and is not decided here.
 """
+
+from omnibot_rl.stop_latch import StopLatch
 
 DEFAULT_CONTROL_MODE = "teleop"
 VALID_CONTROL_MODES = ("nav2", "vla", "teleop", "rl_nav")
@@ -58,7 +62,12 @@ class ArmStreamGate:
         self.control_mode = (
             normalized if normalized is not None else DEFAULT_CONTROL_MODE
         )
-        self.emergency_stop = False
+        self._stop = StopLatch()
+
+    @property
+    def emergency_stop(self):
+        """True from the stop until the reset service has cleared it."""
+        return self._stop.latched
 
     @classmethod
     def from_default_mode(cls, default_mode):
@@ -77,12 +86,15 @@ class ArmStreamGate:
     def set_control_mode(self, raw):
         """Apply ``/control_mode``. Unknown values are ignored.
 
+        Autonomous modes are refused while the emergency stop is latched.
         A change to vla or nav2 selects the policy arm source. A change to
         rl_nav selects the RL arm source. Repeating the same control mode
         does not clobber a later ``/arm/cmd_mode`` choice.
         """
         mode = normalize_control_mode(raw)
         if mode is None:
+            return False
+        if self.emergency_stop and mode != DEFAULT_CONTROL_MODE:
             return False
         changed = mode != self.control_mode
         self.control_mode = mode
@@ -101,7 +113,14 @@ class ArmStreamGate:
         return True
 
     def set_emergency_stop(self, active):
-        self.emergency_stop = bool(active)
+        """Apply ``/emergency_stop``. True latches. False does not release."""
+        if self._stop.on_emergency_stop(bool(active)):
+            self.control_mode = DEFAULT_CONTROL_MODE
+
+    def note_safety_state(self, raw):
+        """Apply ``/ohho/safety/state``, which reports a completed reset."""
+        if self._stop.on_safety_state(raw):
+            self.control_mode = DEFAULT_CONTROL_MODE
 
     def allows(self, source):
         """True when ``source`` may be forwarded on this cycle.
