@@ -135,6 +135,11 @@ if(BUILD_TESTING)
     TIMEOUT 60
   )
 
+  ament_add_pytest_test(test_cloud_preview
+    test/test_cloud_preview.py
+    TIMEOUT 60
+  )
+
   # Headless Gazebo launch test. The sim-smoke CI job exports
   # OMNIBOT_SIM_SMOKE=1 before configure. The default colcon test job
   # does not, so it does not start Gazebo.
@@ -158,6 +163,7 @@ install(PROGRAMS
   scripts/descriptor_node.py
   scripts/ros2_control_adapter.py
   scripts/program_supervisor.py
+  scripts/cloud_preview.py
   DESTINATION lib/${PROJECT_NAME}
 )
 
@@ -168,6 +174,7 @@ install(FILES
 
 install(FILES
   scripts/program_supervisor_logic.py
+  scripts/cloud_preview_logic.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

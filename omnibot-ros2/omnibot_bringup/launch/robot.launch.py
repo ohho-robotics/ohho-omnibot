@@ -337,6 +337,13 @@ def generate_launch_description():
         ],
     )
 
+    cloud_preview = Node(
+        package="omnibot_bringup",
+        executable="cloud_preview.py",
+        name="ohho_cloud_preview",
+        output="screen",
+    )
+
     program_supervisor = Node(
         package="omnibot_bringup",
         executable="program_supervisor.py",
@@ -389,5 +396,6 @@ def generate_launch_description():
             ota_agent_node,
             descriptor_node,
             program_supervisor,
+            cloud_preview,
         ]
     )
