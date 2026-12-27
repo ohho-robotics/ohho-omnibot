@@ -46,6 +46,8 @@ def generate_launch_description():
             "spawn_y": LaunchConfiguration("spawn_y"),
             "spawn_yaw": LaunchConfiguration("spawn_yaw"),
             "bridge_config": "sim_bridge_vr.yaml",
+            # arm_cmd_mux owns /arm/joint_commands/out here.
+            "web_arm": "false",
         }.items(),
     )
     teleop_safety = IncludeLaunchDescription(

@@ -34,8 +34,12 @@ server and keeps the minimal front camera. This flag does not start
 teleop_safety, the muxes, or the Feetech driver.
 
 `rosbridge:=true` (the default) also starts rosbridge_websocket on <rosbridge port>
-bound to 127.0.0.1 so a browser on this machine can drive this stack.
-`rosbridge_address:=0.0.0.0` exposes it on the network without authentication.
+bound to 127.0.0.1 so a browser on this machine can drive this stack, plus rosapi
+and a compressed copy of the front camera for that browser. A web page must come
+from an allowed origin and send the pairing code this launch prints, and so must
+any other machine (scripts/rosbridge_access.py). `native_lan:=true` lets other
+machines that send no Origin in without a code, for clients that cannot send one.
+`web_arm:=true` (the default) steps /arm/joint_commands to the sim arm.
 The sim-smoke test passes `rosbridge:=false` and does not start rosbridge.
 `arm:=true` (the default) starts arm_sim_driver, which consumes
 /arm/joint_commands/out, applies arm_safety, and publishes /arm/joint_states.
@@ -344,6 +348,16 @@ def _launch_sim(context, *args, **kwargs):
         "true",
         "yes",
     )
+    web_arm = _enabled(LaunchConfiguration("web_arm").perform(context))
+    if arm_on and web_arm and not from_mux:
+        actions.append(
+            Node(
+                package="omnibot_bringup",
+                executable="web_arm_relay.py",
+                name="web_arm_relay",
+                output="screen",
+            )
+        )
     if arm_on:
         arm_share = FindPackageShare("omnibot_arm").perform(context)
         arm_params = os.path.join(arm_share, "config", "arm_params.yaml")
@@ -368,13 +382,35 @@ def _launch_sim(context, *args, **kwargs):
     )
     if rosbridge_on:
         address = LaunchConfiguration("rosbridge_address").perform(context)
+        native_lan = _enabled(LaunchConfiguration("native_lan").perform(context))
         actions.append(
             Node(
-                package="rosbridge_server",
-                executable="rosbridge_websocket",
+                package="omnibot_bringup",
+                executable="guarded_rosbridge.py",
                 name="rosbridge_websocket",
                 output="screen",
                 parameters=[{"port": _PORTS.ROSBRIDGE, "address": address}],
+                additional_env={
+                    "OHHO_SIM_ALLOW_NATIVE_LAN": "1" if native_lan else "0"
+                },
+            )
+        )
+        # The web console lists topics through rosapi.
+        actions.append(
+            Node(package="rosapi", executable="rosapi_node", name="rosapi")
+        )
+        # The web console reads <camera>/compressed, not the raw image.
+        actions.append(
+            Node(
+                package="image_transport",
+                executable="republish",
+                name="front_camera_compressed",
+                output="screen",
+                arguments=["raw", "compressed"],
+                remappings=[
+                    ("in", "/camera/front/image_raw"),
+                    ("out/compressed", "/camera/front/image_raw/compressed"),
+                ],
             )
         )
     # Default off. The apartment SDF is not modified.
@@ -542,6 +578,22 @@ def generate_launch_description():
                 ),
             ),
             DeclareLaunchArgument(
+                "native_lan",
+                default_value="false",
+                description=(
+                    "Let other machines that send no Origin use rosbridge without "
+                    "the pairing code. Browsers always need it."
+                ),
+            ),
+            DeclareLaunchArgument(
+                "web_arm",
+                default_value="true",
+                description=(
+                    "Step /arm/joint_commands to the sim arm. "
+                    "sim_teleop.launch.py sets false because its mux owns the arm."
+                ),
+            ),
+            DeclareLaunchArgument(
                 "pick_place",
                 default_value="false",
                 description=(
@@ -584,7 +636,7 @@ def generate_launch_description():
                 description=(
                     "Interface rosbridge_websocket binds. "
                     "127.0.0.1 is loopback only. "
-                    "0.0.0.0 exposes it on the network without authentication. "
+                    "0.0.0.0 exposes it on the network; see native_lan. "
                     "vr:=true also binds web_video_server to this address."
                 ),
             ),
