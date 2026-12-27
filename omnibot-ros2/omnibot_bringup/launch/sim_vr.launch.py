@@ -253,6 +253,9 @@ def _launch_vr(context, *args, **kwargs):
         "gui": "false",
         "arm": "true",
         "rosbridge": "true",
+        # The headset connects from the network and sends no Origin or code.
+        # Browsers still need both.
+        "native_lan": "true",
     }
     if not (
         _support.truthy(_support.DEFAULT_ROSBRIDGE) and plan["sim_starts_rosbridge"]

@@ -62,5 +62,5 @@ def test_sim_launch_stays_on_loopback():
     text = SIM.read_text(encoding="utf-8")
     assert '"rosbridge_address"' in text
     assert 'default_value="127.0.0.1"' in text
-    assert "0.0.0.0 exposes it on the network without authentication" in text
+    assert "0.0.0.0 exposes it on the network, where clients need the pairing code" in text
     assert "ohho_gateway.launch.py" not in text

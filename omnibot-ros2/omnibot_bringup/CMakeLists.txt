@@ -88,6 +88,10 @@ if(BUILD_TESTING)
 
   find_package(ament_cmake_pytest REQUIRED)
   find_package(launch_testing_ament_cmake REQUIRED)
+  ament_add_pytest_test(test_web_access_and_arm
+    test/test_web_access_and_arm.py
+    TIMEOUT 60
+  )
   # No Gazebo. ros2_control_node plus GenericSystem, same controllers.yaml.
   add_launch_test(
     test/test_mock_controllers.py
@@ -152,6 +156,14 @@ endif()
 install(PROGRAMS
   scripts/descriptor_node.py
   scripts/ros2_control_adapter.py
+  scripts/guarded_rosbridge.py
+  scripts/web_arm_relay.py
+  DESTINATION lib/${PROJECT_NAME}
+)
+
+install(FILES
+  scripts/rosbridge_access.py
+  scripts/web_arm_logic.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

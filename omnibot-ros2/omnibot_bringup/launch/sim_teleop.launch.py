@@ -46,6 +46,8 @@ def generate_launch_description():
             "spawn_y": LaunchConfiguration("spawn_y"),
             "spawn_yaw": LaunchConfiguration("spawn_yaw"),
             "bridge_config": "sim_bridge_vr.yaml",
+            # arm_cmd_mux owns /arm/joint_commands/out here.
+            "web_arm": "false",
         }.items(),
     )
     teleop_safety = IncludeLaunchDescription(
@@ -105,7 +107,7 @@ def generate_launch_description():
                 description=(
                     "Interface rosbridge_websocket binds. "
                     "127.0.0.1 is loopback only. "
-                    "0.0.0.0 exposes it on the network without authentication."
+                    "0.0.0.0 exposes it on the network, where clients need the pairing code."
                 ),
             ),
             DeclareLaunchArgument(
