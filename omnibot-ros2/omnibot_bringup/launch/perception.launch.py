@@ -100,6 +100,16 @@ def generate_launch_description():
         default_value="true",
         description=f"Foxglove WebSocket bridge (ws://pi-ip:{_PORTS.FOXGLOVE})",
     )
+    declare_web_video_address = DeclareLaunchArgument(
+        "web_video_address",
+        default_value="0.0.0.0",
+        description="web_video_server listen address. 127.0.0.1 behind ohho-gateway.",
+    )
+    declare_robot_state_publisher = DeclareLaunchArgument(
+        "robot_state_publisher",
+        default_value="true",
+        description="Set false when robot.launch.py already publishes the URDF",
+    )
     declare_web_video = DeclareLaunchArgument(
         "web_video",
         default_value="true",
@@ -159,6 +169,7 @@ def generate_launch_description():
         executable="robot_state_publisher",
         output="screen",
         parameters=[{"robot_description": robot_desc}],
+        condition=IfCondition(LaunchConfiguration("robot_state_publisher")),
     )
 
     # ── 2. Base cameras (front / rear / left / right) ─────────────────────────
@@ -343,7 +354,10 @@ def generate_launch_description():
                 name="web_video_server",
                 output="screen",
                 condition=IfCondition(LaunchConfiguration("web_video")),
-                parameters=[{"port": _PORTS.WEB_VIDEO_SERVER, "address": "0.0.0.0"}],
+                parameters=[{
+                        "port": _PORTS.WEB_VIDEO_SERVER,
+                        "address": LaunchConfiguration("web_video_address"),
+                    }],
             )
         ],
     )
@@ -377,6 +391,8 @@ def generate_launch_description():
             declare_rviz,
             declare_foxglove,
             declare_web_video,
+            declare_web_video_address,
+            declare_robot_state_publisher,
             declare_depth_camera,
             declare_bev,
             declare_ai_perception,

@@ -1,0 +1,52 @@
+# Programs the OhhO View page may start and stop on the robot.
+#
+# program_supervisor.py reads this file once at start. A client can only name an
+# id listed here: it cannot send a package, a launch file or an argument.
+# Do not add a program that moves the robot without an operator safety review.
+#
+#   nodes         node names the program creates. If one is already up and the
+#                 supervisor did not start it, the program is "external" and a
+#                 start is refused.
+#   ready_topics  the program is "running" once these have publishers.
+#   needs_topics  inputs from elsewhere, reported while they have no publisher.
+#   packages      ament packages that must be installed.
+#   args          launch arguments. "$sim" is true in simulation.
+programs:
+  - id: cameras
+    label: Cameras and depth
+    description: Camera drivers, depth scan and bird's-eye view.
+    package: omnibot_bringup
+    launch: perception.launch.py
+    args:
+      robot_state_publisher: "false"
+      foxglove: "false"
+      web_video_address: 127.0.0.1
+      rviz: "false"
+    nodes: [usb_cam_front, depthimage_to_laserscan, bev_stitcher_node]
+    ready_topics: [/camera/front/image_raw]
+    packages: [usb_cam]
+
+  - id: slam_2d
+    label: 2D mapping
+    description: Builds the floor map from the depth scan.
+    package: omnibot_navigation
+    launch: slam_toolbox.launch.py
+    args:
+      use_sim_time: $sim
+    nodes: [slam_toolbox]
+    ready_topics: [/map]
+    needs_topics: [/scan]
+    packages: [slam_toolbox]
+
+  - id: mapping_3d
+    label: 3D mapping
+    description: Builds a 3D map from the depth camera.
+    package: omnibot_bringup
+    launch: slam_3d_mapping.launch.py
+    args:
+      slam2d: "false"
+      rviz: "false"
+      use_sim_time: $sim
+    nodes: [rtabmap, octomap_server]
+    needs_topics: [/camera/color/image_raw, /camera/depth/image_raw]
+    packages: [rtabmap_slam, octomap_server]
