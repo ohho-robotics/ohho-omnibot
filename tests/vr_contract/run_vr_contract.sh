@@ -58,6 +58,7 @@ cleanup() {
   pkill -TERM -f "gz sim" 2>/dev/null || true
   pkill -TERM -f "parameter_bridge" 2>/dev/null || true
   pkill -TERM -f "rosbridge_websocket" 2>/dev/null || true
+  pkill -TERM -f "rosapi_node" 2>/dev/null || true
   pkill -TERM -f "arm_joint_state_mirror" 2>/dev/null || true
   if [[ -n "$LAUNCH_PID" ]]; then
     wait "$LAUNCH_PID" 2>/dev/null || true

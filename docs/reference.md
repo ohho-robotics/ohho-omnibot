@@ -60,7 +60,9 @@ ros2 run omnibot_arm arm_sim_scripted_move.py
 
 The VR profile is [`sim_vr.launch.py`](../omnibot-ros2/omnibot_bringup/launch/sim_vr.launch.py). It includes this launch with `world:=apartment` and `vr:=true`, so Gazebo follows `/cmd_vel/out`. rosbridge and `web_video_server` bind `127.0.0.1` unless `rosbridge_address` is set with the gateway off. The real-robot command is [`robot_vr.launch.py`](../omnibot-ros2/omnibot_bringup/launch/robot_vr.launch.py). Both load [`vr_topic_contract.yaml`](../omnibot-ros2/omnibot_bringup/config/vr_topic_contract.yaml). The Pi CPU table and the systemd unit are in [vr.md](vr.md). The unit is not enabled by this repo.
 
-`ros_gz_bridge` topics. `rosbridge:=true` (the default) also starts `rosbridge_websocket` on port 9090. The sim-smoke test passes `rosbridge:=false` and does not start rosbridge:
+Every launch file that starts `rosbridge_websocket` also starts `rosapi`, which answers `/rosapi/nodes`, `/rosapi/topics`, `/rosapi/get_time` and the other `/rosapi/*` queries. It includes parameter services (`get_param`, `set_param`, `delete_param`, `get_param_names`) that act on any node. These launch files set no rosbridge `services_glob`, so a client can already call a node's own `set_parameters` service; `rosapi` makes parameters easier to find but is not a new permission. Anyone who can reach rosbridge, including a holder of the gateway token, can change parameters. Setting `params_glob` on `rosapi` alone would not stop that.
+
+`ros_gz_bridge` topics. `rosbridge:=true` (the default) also starts `rosbridge_websocket` on port 9090 and the `rosapi` node. The sim-smoke test passes `rosbridge:=false` and starts neither:
 
 | Topic | Type |
 |---|---|

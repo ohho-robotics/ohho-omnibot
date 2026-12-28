@@ -278,6 +278,15 @@ def generate_launch_description():
         condition=IfCondition(use_rosbridge),
     )
 
+    # Answers /rosapi/* (node and topic lists, time) for rosbridge clients.
+    rosapi_node = Node(
+        package="rosapi",
+        executable="rosapi_node",
+        name="rosapi",
+        output="screen",
+        condition=IfCondition(use_rosbridge),
+    )
+
     # ------------------------------------------------------------------
     # 12. Foxglove bridge (browser monitoring — ws://<pi>:<foxglove port>)
     # ------------------------------------------------------------------
@@ -337,6 +346,7 @@ def generate_launch_description():
             bev_stitcher_node,
             # Connectivity
             rosbridge_node,
+            rosapi_node,
             foxglove_node,
         ]
     )

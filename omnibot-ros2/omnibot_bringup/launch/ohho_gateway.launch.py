@@ -116,6 +116,15 @@ def _connectivity(context, *args, **kwargs):
                 ],
             )
         )
+        # Answers /rosapi/* (node and topic lists, time) for rosbridge clients.
+        actions.append(
+            Node(
+                package="rosapi",
+                executable="rosapi_node",
+                name="rosapi",
+                output="screen",
+            )
+        )
     if _enabled(context, "start_foxglove"):
         actions.append(
             Node(

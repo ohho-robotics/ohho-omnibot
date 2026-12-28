@@ -73,6 +73,8 @@
   <exec_depend>foxglove_bridge</exec_depend>
   <!-- Android app / web WebSocket bridge — ws://127.0.0.1:<rosbridge port> -->
   <exec_depend>rosbridge_server</exec_depend>
+  <!-- /rosapi/* queries, started beside rosbridge -->
+  <exec_depend>rosapi</exec_depend>
   <!-- Quest MJPEG. sim_vr.launch.py binds it to rosbridge_address. -->
   <exec_depend>web_video_server</exec_depend>
   <exec_depend>rclpy</exec_depend>

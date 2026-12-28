@@ -221,6 +221,15 @@ def generate_launch_description():
         condition=IfCondition(LaunchConfiguration("rosbridge")),
     )
 
+    # Answers /rosapi/* (node and topic lists, time) for rosbridge clients.
+    rosapi = Node(
+        package="rosapi",
+        executable="rosapi_node",
+        name="rosapi",
+        output="screen",
+        condition=IfCondition(LaunchConfiguration("rosbridge")),
+    )
+
     # ── 10. Foxglove bridge — WebSocket on <foxglove port> (browser visualisation) ──
     # Open https://app.foxglove.dev → Connect → ws://localhost:<foxglove port>
     foxglove_bridge = Node(
@@ -259,6 +268,7 @@ def generate_launch_description():
             bev_stitcher,
             web_video_server,
             rosbridge,
+            rosapi,
             foxglove_bridge,
             rviz,
         ]

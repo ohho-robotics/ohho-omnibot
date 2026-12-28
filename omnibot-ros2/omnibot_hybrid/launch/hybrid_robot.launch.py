@@ -350,6 +350,15 @@ def generate_launch_description():
         condition=IfCondition(use_rosbridge),
     )
 
+    # Answers /rosapi/* (node and topic lists, time) for rosbridge clients.
+    rosapi_node = Node(
+        package="rosapi",
+        executable="rosapi_node",
+        name="rosapi",
+        output="screen",
+        condition=IfCondition(use_rosbridge),
+    )
+
     # ── Foxglove bridge — browser-based live monitoring ───────────────────────
     # Open https://app.foxglove.dev → Connect → ws://<robot-ip>:<foxglove port>
     # Shows: 3D model, camera feeds, map, costmap, arm joints, mission status.
@@ -482,6 +491,7 @@ def generate_launch_description():
             mission_planner_node,
             bev_stitcher_node,
             rosbridge_node,
+            rosapi_node,
             foxglove_node,
             rviz_node,
             Node(
