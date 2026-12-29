@@ -11,6 +11,7 @@ what arms this gate.
 
 import math
 import os
+import sys
 import time
 import unittest
 
@@ -25,8 +26,16 @@ from nav_msgs.msg import Odometry
 from std_msgs.msg import Empty, String
 from std_srvs.srv import Trigger
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sim_isolation
+from sim_isolation import TestSimulatorStopped  # Runs after launch shuts down.
+
+# Before launch and rclpy start: both read the environment.
+sim_isolation.isolate("teleop_safety", 82)
+
 
 def generate_test_description():
+    sim_isolation.require_clean_start()
     bringup = FindPackageShare("omnibot_bringup").find("omnibot_bringup")
     launch_file = os.path.join(bringup, "launch", "sim_teleop.launch.py")
     return LaunchDescription(
@@ -96,6 +105,7 @@ class TestTeleopSafetyWatchdog(unittest.TestCase):
         )
         _log(f"EVIDENCE teleop_safety odom_ready={ready} count={len(self.odom)}")
         self.assertTrue(self.odom, "/odom did not publish within 30 s")
+        sim_isolation.assert_single_simulator(self, self.node)
         self.assertTrue(
             self.reset_client.wait_for_service(timeout_sec=30.0),
             "/ohho/estop_reset is not available",
