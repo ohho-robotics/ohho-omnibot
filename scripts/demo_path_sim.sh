@@ -39,11 +39,13 @@ export QT_QPA_PLATFORM=offscreen
 export OMNIBOT_AI_ENGINES=$PWD/omnibot-ai-engines
 export PYTHONPATH="$OMNIBOT_AI_ENGINES:${PYTHONPATH:-}"
 
-# WATCH=1 serves the cameras at http://localhost:8080 (publish the port).
+source vendor/ohho_ports/ports.env
+# WATCH=1 serves the cameras over HTTP (publish OHHO_PORT_WEB_VIDEO_SERVER).
 # Call it after ROS_DOMAIN_ID is set, or it lists no cameras.
 watch_cameras() {
   if [[ -n "${WATCH:-}" ]]; then
-    ros2 run web_video_server web_video_server --ros-args -p port:=8080 > /out/video-server.log 2>&1 &
+    ros2 run web_video_server web_video_server --ros-args -p port:="$OHHO_PORT_WEB_VIDEO_SERVER" \
+      > /out/video-server.log 2>&1 &
   fi
 }
 
