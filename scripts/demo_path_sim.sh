@@ -40,12 +40,16 @@ export OMNIBOT_AI_ENGINES=$PWD/omnibot-ai-engines
 export PYTHONPATH="$OMNIBOT_AI_ENGINES:${PYTHONPATH:-}"
 
 # WATCH=1 serves the cameras at http://localhost:8080 (publish the port).
-if [[ -n "${WATCH:-}" ]]; then
-  ros2 run web_video_server web_video_server --ros-args -p port:=8080 > /out/video-server.log 2>&1 &
-fi
+# Call it after ROS_DOMAIN_ID is set, or it lists no cameras.
+watch_cameras() {
+  if [[ -n "${WATCH:-}" ]]; then
+    ros2 run web_video_server web_video_server --ros-args -p port:=8080 > /out/video-server.log 2>&1 &
+  fi
+}
 
 if [[ "${1:-path}" == "pick" ]]; then
   export ROS_DOMAIN_ID=159
+  watch_cameras
   rm -rf /out/pick-dataset
   timeout "${PICK_TIMEOUT:-3600}" ros2 launch omnibot_lerobot scripted_vr_pick.launch.py \
     pick_place_layout:=low episodes:="${2:-1}" pick_place_seed:="${3:-237}" \
@@ -56,6 +60,7 @@ fi
 
 if [[ "${1:-path}" == "eval" ]]; then
   export ROS_DOMAIN_ID=160
+  watch_cameras
   timeout "${EVAL_TIMEOUT:-28000}" ros2 launch omnibot_lerobot vla_gazebo_eval.launch.py \
     layout:=low run_eval:=true trials:="${2:-10}" seed_start:="${3:-5000}" \
     trial_timeout_s:=60.0 output_dir:=/out "${@:4}" > /out/eval.log 2>&1 || true
@@ -63,6 +68,7 @@ if [[ "${1:-path}" == "eval" ]]; then
   exit 0
 fi
 
+watch_cameras
 python3 scripts/record_path_demo.py --out /out/path-demo.mp4 --timeout 3500 > /out/recorder.log 2>&1 &
 recorder=$!
 timeout 3600 ros2 launch omnibot_lerobot sim_mixed_task.launch.py \
