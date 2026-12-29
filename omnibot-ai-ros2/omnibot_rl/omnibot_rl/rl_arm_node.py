@@ -110,6 +110,7 @@ class RLArmNode(Node):
 
         # ── State ────────────────────────────────────────────────────────────
         self._active_mode: str = "policy"
+        self._selected: bool = False
         self._joint_pos: np.ndarray = np.zeros(n_joints)
         self._joint_vel: np.ndarray = np.zeros(n_joints)
         self._prev_joint_pos: np.ndarray = np.zeros(n_joints)
@@ -150,6 +151,11 @@ class RLArmNode(Node):
             PoseStamped, "/rl_arm/target_pose", self._target_cb, 10
         )
         self.create_subscription(String, "/arm/cmd_mode", self._mode_cb, 10)
+        # The arm can also be given this method on its own, by /arm/control_mode
+        # or by the person in control. The mux reports the result here.
+        self.create_subscription(
+            String, "/arm/control_mode/active", self._arm_control_cb, 10
+        )
 
         # ── Publisher ────────────────────────────────────────────────────────
         self._cmd_pub = self.create_publisher(JointState, "/arm/joint_commands/rl", 10)
@@ -166,6 +172,13 @@ class RLArmNode(Node):
 
     def _mode_cb(self, msg: String) -> None:
         self._active_mode = msg.data.strip().lower()
+
+    def _arm_control_cb(self, msg: String) -> None:
+        selected = msg.data == "rl_arm"
+        if selected and not self._selected:
+            # Start from where the arm is now, not from an earlier target.
+            self._accum_pos = self._joint_pos.copy()
+        self._selected = selected
 
     def _joint_cb(self, msg: JointState) -> None:
         """Update joint position and estimate velocity numerically."""
@@ -204,7 +217,8 @@ class RLArmNode(Node):
         if obs is None:
             return
 
-        if self._session is not None and self._active_mode == "rl_arm":
+        wanted = self._selected or self._active_mode == "rl_arm"
+        if self._session is not None and wanted:
             try:
                 obs_np = obs.astype(np.float32).reshape(1, OBS_DIM)
                 raw = self._session.run(None, {"obs": obs_np})[0]

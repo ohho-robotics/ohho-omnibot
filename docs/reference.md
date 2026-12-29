@@ -184,7 +184,10 @@ A Quest on Wi-Fi reaches rosbridge and `web_video_server` on the Windows LAN add
 | `/arm/joint_commands/policy` | `policy_node` | `vla` or `nav2`, arm source `policy`, e-stop clear |
 | `/arm/joint_commands` | deprecated alias of the policy input (one release) | same gate as `/arm/joint_commands/policy` |
 | `/arm/joint_commands/rl` | `rl_arm_node` | `rl_nav`, arm source `rl_arm`, e-stop clear |
+| `/arm/joint_commands/moveit` | `moveit_arm_gate` | `/arm/control_mode` is `moveit`, e-stop clear |
 | `/arm/joint_commands/out` | `arm_cmd_mux` | the selected source above; `arm_driver_node` subscribes |
+
+The table is for `/control_mode`. `/arm/control_mode` picks one arm source whatever the base does; see [safety.md](safety.md#separate-base-and-arm-control).
 
 `hybrid_robot.launch.py` and `omnibot_pi.launch.py` still pass `default_mode:=nav2` for the base mux. This gate was unit-tested here without ROS 2. It was not run with `ros2 launch`, Gazebo, or a robot.
 

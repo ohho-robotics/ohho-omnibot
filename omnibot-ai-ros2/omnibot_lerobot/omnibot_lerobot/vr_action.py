@@ -212,12 +212,21 @@ def assemble_vr_sample(
     follower: np.ndarray | None,
     odom_twist: np.ndarray | None,
     prefer: str = PREFER_TELEOP,
+    arm_mode: str | None = None,
+    base_mode: str | None = None,
 ) -> VrSample:
-    """Build the 9-D action (command) and 9-D state (follower + odom)."""
+    """Build the 9-D action (command) and 9-D state (follower + odom).
+
+    ``arm_mode`` and ``base_mode`` are what the muxes report for each part.
+    When given they replace ``control_mode`` for that part, so a policy or
+    MoveIt move on one part is never recorded as a hand command.
+    """
     mode = control_mode if control_mode in CONTROL_MODES else "teleop"
     choice = prefer if prefer in VR_PREFERS else PREFER_TELEOP
-    arm, arm_source = select_stream(arm_teleop, arm_mux, mode, choice)
-    base, base_source = select_stream(base_teleop, base_mux, mode, choice)
+    arm, arm_source = select_stream(arm_teleop, arm_mux, arm_mode or mode, choice)
+    base, base_source = select_stream(
+        base_teleop, base_mux, base_mode or mode, choice
+    )
     if arm is None:
         arm = np.zeros(ARM_DIM, dtype=np.float32)
         arm_source = SOURCE_NONE

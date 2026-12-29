@@ -4,10 +4,11 @@ import collections
 import os
 import rclpy
 from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from geometry_msgs.msg import Twist, TransformStamped
 from nav_msgs.msg import Odometry
 from sensor_msgs.msg import Joy, Imu
-from std_msgs.msg import Bool
+from std_msgs.msg import Bool, String
 from tf2_ros import TransformBroadcaster
 import serial
 import math
@@ -16,6 +17,11 @@ from tf_transformations import quaternion_from_euler
 import time
 import struct
 import traceback
+
+try:
+    from stop_latch import TOPIC_SAFETY_STATE, StopLatch  # installed next to this file
+except ImportError:
+    from omnibot_driver.scripts.stop_latch import TOPIC_SAFETY_STATE, StopLatch
 
 _DEBUG_LOG_PATH = os.path.join(os.path.expanduser("~"), ".ros", "omnibot_debug.log")
 
@@ -110,8 +116,9 @@ class YahboomControllerNode(Node):
         # Store latest command for throttling
         self.current_twist = Twist()
 
-        # Emergency stop state
-        self._emergency_stop = False
+        # Emergency stop: latched until /ohho/estop_reset. The joystick reaches
+        # this node without passing a mux, so the latch has to be here too.
+        self._stop = StopLatch()
 
         self.last_beep_time = 0
         # Watchdog: timestamp of the last /joy message received.
@@ -152,6 +159,16 @@ class YahboomControllerNode(Node):
         self.create_subscription(
             Bool, "/emergency_stop", self._emergency_stop_callback, 10
         )
+        self.create_subscription(
+            String,
+            TOPIC_SAFETY_STATE,
+            self._safety_state_callback,
+            QoSProfile(
+                depth=10,
+                reliability=ReliabilityPolicy.RELIABLE,
+                durability=DurabilityPolicy.TRANSIENT_LOCAL,
+            ),
+        )
 
         self.odom_pub = self.create_publisher(Odometry, "odom", 10)
         self.imu_pub = self.create_publisher(Imu, "imu/data", 10)
@@ -175,17 +192,36 @@ class YahboomControllerNode(Node):
 
         self.get_logger().info("Yahboom controller node initialized")
 
+    @property
+    def _emergency_stop(self) -> bool:
+        return self._stop.latched
+
     def _emergency_stop_callback(self, msg: Bool) -> None:
-        if msg.data and not self._emergency_stop:
-            self.get_logger().warn("EMERGENCY STOP activated — zeroing velocity.")
-            self._emergency_stop = True
-            self.current_twist = Twist()
-            self.cmd_vx = 0.0
-            self.cmd_vy = 0.0
-            self.cmd_wa = 0.0
-        elif not msg.data and self._emergency_stop:
-            self.get_logger().info("Emergency stop cleared — resuming normal control.")
-            self._emergency_stop = False
+        was_stopped = self._emergency_stop
+        self._stop.on_emergency_stop(bool(msg.data))
+        self._after_stop_input(was_stopped)
+
+    def _safety_state_callback(self, msg: String) -> None:
+        was_stopped = self._emergency_stop
+        self._stop.on_safety_state(msg.data)
+        self._after_stop_input(was_stopped)
+
+    def _after_stop_input(self, was_stopped: bool) -> None:
+        if self._emergency_stop == was_stopped:
+            return
+        # Zero on both edges, so no command from before the reset is replayed.
+        self.current_twist = Twist()
+        self.cmd_vx = 0.0
+        self.cmd_vy = 0.0
+        self.cmd_wa = 0.0
+        # A stick held through the reset must return to idle first.
+        self._joy_needs_idle = True
+        if self._emergency_stop:
+            self.get_logger().warn(
+                "EMERGENCY STOP latched — zero velocity until /ohho/estop_reset."
+            )
+        else:
+            self.get_logger().info("Emergency stop reset — waiting for new commands.")
 
     def destroy_node(self):
         try:
@@ -334,7 +370,8 @@ class YahboomControllerNode(Node):
             twist.linear.x = dpad_strafe
             twist.linear.y = -(dpad_fwd + trigger_fwd - trigger_rev + ls_fwd)
             twist.angular.z = ls_wz + rs_wz
-            self.current_twist = twist
+            if not self._emergency_stop:
+                self.current_twist = twist
 
         except Exception as e:
             self.get_logger().error(f"Joy Error: {e}")
@@ -342,6 +379,8 @@ class YahboomControllerNode(Node):
     def cmd_vel_callback(self, msg):
         # Just store the command. Do NOT send to serial here.
         # This prevents flooding the serial bus if joy publisher is fast.
+        if self._emergency_stop:
+            return
         self.current_twist = msg
 
     def send_motion_command(self):

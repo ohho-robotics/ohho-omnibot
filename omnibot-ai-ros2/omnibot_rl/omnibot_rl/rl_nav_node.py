@@ -188,7 +188,11 @@ class RLNavNode(Node):
     # ── Callbacks ────────────────────────────────────────────────────────────
 
     def _mode_cb(self, msg: String) -> None:
-        self._active_mode = msg.data.strip().lower()
+        mode = msg.data.strip().lower()
+        if self._active_mode == "rl_nav" and mode != "rl_nav":
+            # Selecting rl_nav again later must not resume the old goal.
+            self._goal = None
+        self._active_mode = mode
 
     def _goal_cb(self, msg: PoseStamped) -> None:
         self._goal = msg

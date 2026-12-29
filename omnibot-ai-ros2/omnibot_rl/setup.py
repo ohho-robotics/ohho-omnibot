@@ -26,6 +26,7 @@ setup(
             "rl_nav_node        = omnibot_rl.rl_nav_node:main",
             "rl_arm_node        = omnibot_rl.rl_arm_node:main",
             "arm_cmd_mux        = omnibot_rl.arm_cmd_mux:main",
+            "moveit_arm_gate    = omnibot_rl.moveit_arm_gate:main",
             "rl_object_pose_node = omnibot_rl.rl_object_pose_node:main",
         ],
     },

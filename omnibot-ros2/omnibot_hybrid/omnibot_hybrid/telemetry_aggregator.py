@@ -187,6 +187,9 @@ class TelemetryAggregator(Node):
         self.create_subscription(String, "/control_mode/active", self._on_control_mode, 10)
         self.create_subscription(String, "/arm/cmd_mode/active", self._on_arm_mode, 10)
         self.create_subscription(
+            String, "/arm/control_mode/active", self._on_arm_control, 10
+        )
+        self.create_subscription(
             BatteryState,
             str(self.get_parameter("battery_topic").value),
             self._on_battery,
@@ -355,6 +358,9 @@ class TelemetryAggregator(Node):
 
     def _on_arm_mode(self, msg: String) -> None:
         self._put("arm_mode", msg.data)
+
+    def _on_arm_control(self, msg: String) -> None:
+        self._put("arm_control", msg.data)
 
     def _on_battery(self, msg: BatteryState) -> None:
         try:

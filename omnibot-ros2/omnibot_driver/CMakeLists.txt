@@ -51,6 +51,7 @@ include_directories(include)
 install(PROGRAMS
   scripts/mecanum_controller_node.py
   scripts/serial_bridge_node.py
+  scripts/stop_latch.py
   scripts/yahboom_controller_node.py
   scripts/yahboom_test_node.py
   DESTINATION lib/${PROJECT_NAME}

@@ -23,7 +23,7 @@ from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from moveit_config import build_moveit_config  # noqa: E402
+from moveit_config import DIRECT_CONTROLLERS, build_moveit_config  # noqa: E402
 
 CONTROLLERS = [
     "joint_state_broadcaster",
@@ -139,7 +139,8 @@ def _launch_setup(context, *args, **kwargs):
             "false" if use_gz else "true",
             "true" if use_gz else "false",
             controllers_file,
-        )
+        ),
+        DIRECT_CONTROLLERS,
     )
 
     actions = [

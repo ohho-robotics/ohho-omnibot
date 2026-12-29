@@ -15,7 +15,19 @@ Topic routing
 
   Mode control:
     /control_mode     ← std_msgs/String  "nav2" | "vla" | "teleop" | "rl_nav"
-    /emergency_stop   ← std_msgs/Bool    true holds every source and zeros output
+                                         sets base and arm together
+    /base/control_mode ← std_msgs/String the same values, or "hold". Base only
+    /arm/activity     ← std_msgs/String  JSON from arm_cmd_mux. When base and arm
+                                         have separate modes, the base is locked
+                                         while the arm works outside its carry
+                                         pose, and slowed otherwise
+    /ohho/control/state ← std_msgs/String while a person holds control, the two
+                                         mode topics above are ignored
+    /ohho/control/grant ← std_msgs/String mode changes from the person in control
+    /emergency_stop   ← std_msgs/Bool    true holds every source and zeros output.
+                                         false does not release it
+    /ohho/safety/state ← std_msgs/String reports /ohho/estop_reset, which is the
+                                         only release. The mode is teleop after it
 
   Staleness:
     source_timeout_s  default 0.3 s (may be lowered; longer values clamp to
@@ -27,7 +39,8 @@ Topic routing
     /cmd_vel/out      → robot driver (remapped from /cmd_vel in hybrid launch)
 
   Feedback:
-    /control_mode/active  → currently selected mode (published at 1 Hz)
+    /control_mode/active  → currently selected base mode (published at 1 Hz)
+    /base/limit/active    → "free" | "slow" | "locked" (1 Hz and on change)
 
 Usage
 ─────
@@ -39,14 +52,25 @@ Usage
 
 import time
 
+from omnibot_hybrid.control_grant import (
+    TOPIC_CONTROL_GRANT,
+    TOPIC_CONTROL_STATE,
+    ControlLock,
+    parse_grant,
+)
 from omnibot_hybrid.stream_gate import (
     DEFAULT_SOURCE_TIMEOUT_S,
+    LIMIT_LOCKED,
+    LIMIT_SLOW,
     StreamGate,
     normalize_mode,
 )
 
+from omnibot_hybrid.stop_latch import TOPIC_SAFETY_STATE
+
 import rclpy
 from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from geometry_msgs.msg import Twist
 from std_msgs.msg import Bool, String
 
@@ -54,6 +78,14 @@ from std_msgs.msg import Bool, String
 # published on the first tick at or after source_timeout_s, so it is out
 # by at most one tick after the timeout.
 SOURCE_STALE_TICK_S = 0.05
+
+# Matches the teleop_safety publisher, so a mux that starts late still learns
+# about a stop that is already latched.
+SAFETY_STATE_QOS = QoSProfile(
+    depth=10,
+    reliability=ReliabilityPolicy.RELIABLE,
+    durability=DurabilityPolicy.TRANSIENT_LOCAL,
+)
 
 
 class CmdVelMux(Node):
@@ -93,19 +125,34 @@ class CmdVelMux(Node):
                 f'Invalid default_mode "{requested}" — using "{self._gate.mode}".'
             )
 
+        self._control = ControlLock()
+        self._last_limit = None
+
         # ── Inputs ────────────────────────────────────────────────────────────
         self.create_subscription(Twist, "/cmd_vel", self._nav2_cb, 10)
         self.create_subscription(Twist, "/cmd_vel/vla", self._vla_cb, 10)
         self.create_subscription(Twist, "/cmd_vel/teleop", self._teleop_cb, 10)
         self.create_subscription(Twist, "/cmd_vel/rl", self._rl_nav_cb, 10)
         self.create_subscription(String, "/control_mode", self._mode_cb, 10)
+        self.create_subscription(
+            String, "/base/control_mode", self._base_mode_cb, 10
+        )
+        self.create_subscription(String, "/arm/activity", self._arm_activity_cb, 10)
+        self.create_subscription(
+            String, TOPIC_CONTROL_STATE, self._control_state_cb, SAFETY_STATE_QOS
+        )
+        self.create_subscription(String, TOPIC_CONTROL_GRANT, self._grant_cb, 10)
         self.create_subscription(Bool, "/emergency_stop", self._estop_cb, 10)
+        self.create_subscription(
+            String, TOPIC_SAFETY_STATE, self._safety_state_cb, SAFETY_STATE_QOS
+        )
 
         # ── Output ────────────────────────────────────────────────────────────
         self._out_pub = self.create_publisher(Twist, "/cmd_vel/out", 10)
         self._active_mode_pub = self.create_publisher(
             String, "/control_mode/active", 10
         )
+        self._limit_pub = self.create_publisher(String, "/base/limit/active", 10)
 
         # Publish active mode at 1 Hz so other nodes can query it
         self.create_timer(1.0, self._publish_active_mode)
@@ -127,10 +174,44 @@ class CmdVelMux(Node):
 
     # ── Mode switch ───────────────────────────────────────────────────────────
 
+    def _control_state_cb(self, msg: String) -> None:
+        self._control.on_state(msg.data)
+
+    def _open_mode_allowed(self, topic: str) -> bool:
+        """Open mode topics are ignored while a person holds control."""
+        if self._control.held:
+            self.get_logger().warn(f"{topic} ignored: someone is in control.")
+        return not self._control.held
+
     def _mode_cb(self, msg: String) -> None:
+        if self._open_mode_allowed("/control_mode"):
+            self._apply_mode(msg.data, self._gate.set_mode)
+
+    def _base_mode_cb(self, msg: String) -> None:
+        if self._open_mode_allowed("/base/control_mode"):
+            self._apply_mode(msg.data, self._gate.set_base_mode)
+
+    def _grant_cb(self, msg: String) -> None:
+        grant = parse_grant(msg.data)
+        if "both" in grant:
+            self._apply_mode(grant["both"], self._gate.set_mode)
+        if "base" in grant:
+            self._apply_mode(grant["base"], self._gate.set_base_mode)
+
+    def _arm_activity_cb(self, msg: String) -> None:
+        self._gate.note_arm_report(msg.data, self._now())
+        self._check_lock()
+
+    def _apply_mode(self, raw, apply) -> None:
         previous = self._gate.mode
-        if not self._gate.set_mode(msg.data):
-            shown = msg.data.strip().lower() if isinstance(msg.data, str) else msg.data
+        if not apply(raw):
+            shown = raw.strip().lower() if isinstance(raw, str) else raw
+            if self._gate.emergency_stop and normalize_mode(raw):
+                self.get_logger().warn(
+                    f'Mode "{shown}" refused: emergency stop is latched. '
+                    "Call /ohho/estop_reset, then select the mode again."
+                )
+                return
             self.get_logger().warn(
                 f'Unknown mode "{shown}" ignored. Valid: {self.VALID_MODES}'
             )
@@ -142,14 +223,30 @@ class CmdVelMux(Node):
                 f"[CmdVelMux] Mode switch: {previous} → {self._gate.mode}"
             )
             self._publish_active_mode()
+        self._check_lock()
 
     def _estop_cb(self, msg: Bool) -> None:
+        was_stopped = self._gate.emergency_stop
         self._gate.set_emergency_stop(msg.data)
+        self._after_stop_input(was_stopped)
+
+    def _safety_state_cb(self, msg: String) -> None:
+        was_stopped = self._gate.emergency_stop
+        self._gate.note_safety_state(msg.data)
+        self._after_stop_input(was_stopped)
+
+    def _after_stop_input(self, was_stopped: bool) -> None:
         if self._gate.take_base_stop():
-            self.get_logger().warn("Emergency stop — zeroing /cmd_vel/out.")
+            self.get_logger().warn(
+                "Emergency stop latched — zeroing /cmd_vel/out until "
+                "/ohho/estop_reset."
+            )
             self._publish_zero_twist()
-        elif not msg.data:
-            self.get_logger().info("Emergency stop cleared.")
+            self._publish_active_mode()
+        elif was_stopped and not self._gate.emergency_stop:
+            self.get_logger().info(
+                "Emergency stop reset. Mode is teleop until another is selected."
+            )
 
     def _publish_zero_twist(self) -> None:
         self._out_pub.publish(Twist())
@@ -160,6 +257,7 @@ class CmdVelMux(Node):
 
     def _check_source_staleness(self) -> None:
         """Publish one zero Twist when the active source has gone silent."""
+        self._check_lock()
         if not self._gate.poll_staleness(self._now()):
             return
         self.get_logger().warn(
@@ -169,9 +267,37 @@ class CmdVelMux(Node):
         self._publish_zero_twist()
 
     def _forward(self, source: str, msg: Twist) -> None:
-        if self._gate.base_allows(source):
-            self._gate.note_forward(source, self._now())
-            self._out_pub.publish(msg)
+        if not self._gate.base_allows(source):
+            return
+        now = self._now()
+        self._gate.note_forward(source, now)
+        limit = self._gate.base_limit(now)
+        if limit == LIMIT_LOCKED:
+            self._publish_zero_twist()
+            return
+        if limit == LIMIT_SLOW:
+            slowed = Twist()
+            slowed.linear.x, slowed.linear.y, slowed.angular.z = self._gate.slow(
+                msg.linear.x, msg.linear.y, msg.angular.z
+            )
+            msg = slowed
+        self._out_pub.publish(msg)
+
+    def _check_lock(self) -> None:
+        """Zero the base on the call that locks it, and report the limit."""
+        now = self._now()
+        if self._gate.poll_lock(now):
+            self._publish_zero_twist()
+        limit = self._gate.base_limit(now)
+        if limit != self._last_limit:
+            self.get_logger().info(f"[CmdVelMux] Base limit: {limit}")
+            self._last_limit = limit
+            self._publish_limit()
+
+    def _publish_limit(self) -> None:
+        msg = String()
+        msg.data = self._last_limit or "free"
+        self._limit_pub.publish(msg)
 
     # ── Source callbacks ──────────────────────────────────────────────────────
 
@@ -193,6 +319,7 @@ class CmdVelMux(Node):
         msg = String()
         msg.data = self._active_mode
         self._active_mode_pub.publish(msg)
+        self._publish_limit()
 
 
 def main(args=None):
