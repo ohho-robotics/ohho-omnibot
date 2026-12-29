@@ -86,8 +86,13 @@ ros2 launch omnibot_bringup simulation.launch.py
 | **Nav2 Navigation** | `simulation.launch.py` then `autonomous_robot.launch.py` | `navigation.rviz` |
 | **VLA / SmolVLA** | Isaac Sim + `isaac_sim.launch.py` | Foxglove |
 | **Arm / Manipulation** | `simulation.launch.py` | `manipulation.rviz` |
-| **Android App** | `simulation.launch.py` (ROSBridge on port 9090 auto-starts) | Android app |
+| **Android App** | `simulation.launch.py rosbridge_address:=0.0.0.0` (unauthenticated, see below) | Android app |
 | **Dataset Collection** | Isaac Sim + `data_engine/isaac_sim/collect_episodes.py` | Isaac Sim GUI |
+
+`simulation.launch.py` serves rosbridge, Foxglove, and camera video on `127.0.0.1`
+only. To reach them from a phone or headset, add `rosbridge_address:=0.0.0.0`.
+Anyone on that network can then drive the simulated robot and set ROS parameters
+without a password, so do this on a network you trust.
 
 ---
 

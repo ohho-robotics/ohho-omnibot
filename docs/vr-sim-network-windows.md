@@ -83,7 +83,13 @@ rosbridge in `sim.launch.py` has no authentication when `rosbridge_address:=0.0.
 ros2 launch omnibot_bringup sim.launch.py world:=apartment rosbridge_address:=0.0.0.0
 ```
 
-That launch still does not serve port 8080. `simulation.launch.py` starts `web_video_server` on port 8080 and rosbridge on port 9090. The Quest browser acceptance check is `http://<pc-ip>:8080` (the server's topic list). The headset MJPEG client requests `http://<pc-ip>:8080/stream?topic=<camera>`, and the sim front camera topic is `/camera/front/image_raw`.
+That launch still does not serve port 8080. `simulation.launch.py` starts `web_video_server` on port 8080 and rosbridge on port 9090, both on `127.0.0.1` unless you set the address:
+
+```text
+ros2 launch omnibot_bringup simulation.launch.py rosbridge_address:=0.0.0.0
+```
+
+That opens them, and foxglove, to the network with no authentication. The Quest browser acceptance check is `http://<pc-ip>:8080` (the server's topic list). The headset MJPEG client requests `http://<pc-ip>:8080/stream?topic=<camera>`, and the sim front camera topic is `/camera/front/image_raw`.
 
 `omnibot-digital-twin/docker/docker-compose.yml` sets `network_mode: host` on the sim service. In that mode Docker ignores the `ports:` map, and the process bind address is what the Quest reaches. The compose file publishes `9090:9090` for the bridge-network case; host networking still needs rosbridge on `0.0.0.0`.
 
