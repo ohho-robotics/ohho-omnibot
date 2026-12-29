@@ -12,6 +12,7 @@ import yaml
 from arm_safety import COMMAND_TIMEOUT_SEC
 from arm_safety import MAX_JOINT_DELTA_RAD
 from arm_safety import ArmSafety
+from arm_safety import complete_command
 
 # arm_sim_driver publishes each command topic. The ros2_control adapter
 # turns those samples into one trajectory and a gripper command.
@@ -141,11 +142,13 @@ class ArmSimCommander:
 
     def on_command(self, names, positions, now):
         """Clamp one /arm/joint_commands/out sample. None means do not write."""
-        name_to_pos = {
-            name: float(position) for name, position in zip(names, positions)
-        }
-        # Missing names become 0, matching arm_driver_node.joint_command_cb.
-        commanded = [float(name_to_pos.get(name, 0.0)) for name in self.joint_names]
+        # Same rule as arm_driver_node.joint_command_cb.
+        held = self.safety.last_command or self.measured
+        commanded, error = complete_command(
+            names, positions, self.joint_names, held
+        )
+        if error:
+            return None
         action = self.safety.accept_command(commanded, now, list(self.measured))
         if not action.write:
             return None

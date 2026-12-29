@@ -180,7 +180,7 @@ A Quest on Wi-Fi reaches rosbridge and `web_video_server` on the Windows LAN add
 
 | Arm input | Who publishes | Forwarded when |
 |---|---|---|
-| `/arm/joint_commands/teleop` | `teleop_safety` (clients publish `/arm/joint_commands/teleop_raw`) | `/control_mode` is `teleop` and `/emergency_stop` is false |
+| `/arm/joint_commands/teleop` | `teleop_safety` (clients, and the [leader arm](leader-teleop.md) when enabled, publish `/arm/joint_commands/teleop_raw`) | `/control_mode` is `teleop` and `/emergency_stop` is false |
 | `/arm/joint_commands/policy` | `policy_node` | `vla` or `nav2`, arm source `policy`, e-stop clear |
 | `/arm/joint_commands` | deprecated alias of the policy input (one release) | same gate as `/arm/joint_commands/policy` |
 | `/arm/joint_commands/rl` | `rl_arm_node` | `rl_nav`, arm source `rl_arm`, e-stop clear |

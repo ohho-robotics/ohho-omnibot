@@ -162,7 +162,14 @@ arm_driver_node = _install_ros_stubs()
 
 
 def _driver():
-    return arm_driver_node.ArmDriverNode()
+    """A driver without an arm. simulate is now needed to get one."""
+    node_class = arm_driver_node.ArmDriverNode
+
+    class _SimulatedDriver(node_class):
+        def declare_parameter(self, name, default=None):
+            super().declare_parameter(name, True if name == "simulate" else default)
+
+    return _SimulatedDriver()
 
 
 def _bool(value):
@@ -450,7 +457,6 @@ class TestDriverWiring:
         node = _driver()
         assert node._params["max_joint_delta_rad"] == arm_safety.MAX_JOINT_DELTA_RAD
         assert node._params["command_timeout_sec"] == arm_safety.COMMAND_TIMEOUT_SEC
-        assert node.simulate is False
         topics = [topic for topic, _callback in node._subs]
         assert "/emergency_stop" in topics
         assert "/arm/enable" in topics
@@ -540,7 +546,7 @@ class TestDriverWiring:
         )
         node = _driver()
         bus = MagicMock()
-        bus.read.side_effect = RuntimeError("no hardware")
+        bus.read.return_value = {name: 2048 for name in node.joint_names}
         node.follower_bus = bus
         node.joint_command_cb(_joints(node, [0.0] * 6))
         bus.write.reset_mock()

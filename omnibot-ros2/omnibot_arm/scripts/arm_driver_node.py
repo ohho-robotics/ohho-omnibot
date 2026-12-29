@@ -2,8 +2,9 @@
 """
 SO-101 arm driver node for OmniBot mobile manipulation.
 
-Interfaces with the SO-ARM100/SO-101 6-DOF arm via FeetechMotorsBus (LeRobot).
-Falls back to simulation mode if lerobot is not installed.
+Interfaces with the SO-ARM100/SO-101 6-DOF arm via FeetechMotorsBus (LeRobot
+0.3.3, wrapped by feetech_bus.py). A missing library or a failed connection
+stops the node with an error. Simulation runs only with simulate:=true.
 
 Topics published:
   /arm/joint_states  (sensor_msgs/JointState)  - follower arm positions
@@ -27,6 +28,7 @@ the bus is opened. Untested on hardware.
 import collections
 import math
 import statistics as _statistics
+import sys
 import time
 
 from arm_math import clamp_radians as _clamp_radians
@@ -35,7 +37,10 @@ from arm_math import ticks_to_radians as _ticks_to_radians
 from arm_safety import COMMAND_TIMEOUT_SEC
 from arm_safety import MAX_JOINT_DELTA_RAD
 from arm_safety import ArmSafety
+from arm_safety import complete_command
 from arm_safety import open_hardware_bus
+from feetech_bus import ArmBusError
+from feetech_bus import FeetechArmBus
 from servo_offsets import FACTORY_HOME_TICKS
 from servo_offsets import home_ticks_for_node
 from servo_offsets import package_config_dir
@@ -50,11 +55,13 @@ from std_msgs.msg import Bool
 # Optional LeRobot import
 # ---------------------------------------------------------------------------
 try:
-    from lerobot.common.robot_devices.motors.feetech import FeetechMotorsBus
+    import lerobot.motors.feetech  # noqa: F401 — feetech_bus.py uses it
 
     LEROBOT_AVAILABLE = True
-except ImportError:
+    LEROBOT_IMPORT_ERROR = ""
+except ImportError as exc:
     LEROBOT_AVAILABLE = False
+    LEROBOT_IMPORT_ERROR = str(exc)
 
 
 class ArmDriverNode(Node):
@@ -98,7 +105,7 @@ class ArmDriverNode(Node):
         # Set True to publish rolling cycle-time stats to /diagnostics at 1 Hz.
         self.declare_parameter("publish_diagnostics", False)
         # Simulation launches set this so the Feetech bus is never opened.
-        # Default False keeps the existing hardware-or-fallback behaviour.
+        # Default False means the real arm, or an error. Never a fallback.
         self.declare_parameter("simulate", False)
 
         self.follower_port = self.get_parameter("follower_port").value
@@ -204,9 +211,10 @@ class ArmDriverNode(Node):
                 "Joint clamps, command timeout, and e-stop still apply."
             )
         else:
-            self.get_logger().warn(
-                "lerobot not installed — running in simulation mode. "
-                "Joint states will reflect commanded positions with no hardware."
+            self._fail(
+                f"LeRobot's Feetech bus cannot be imported ({LEROBOT_IMPORT_ERROR}). "
+                "Install it with: pip install 'lerobot[feetech]==0.3.3'. "
+                "To run without an arm, set simulate:=true."
             )
 
         # ------------------------------------------------------------------
@@ -225,7 +233,7 @@ class ArmDriverNode(Node):
             self.create_timer(1.0, self._publish_diagnostics)
 
         self.get_logger().info(
-            f"ArmDriverNode started | hardware={'real' if LEROBOT_AVAILABLE and self.follower_bus else 'sim'} "
+            f"ArmDriverNode started | hardware={'real' if self.follower_bus else 'sim'} "
             f"| teleop={self.teleop_mode} | joints={self.joint_names} "
             f"| home_ticks={self.home_ticks} source={self.home_ticks_source} "
             f"| max_joint_delta_rad={self.max_joint_delta_rad} "
@@ -236,41 +244,49 @@ class ArmDriverNode(Node):
     # Hardware connection helpers
     # ------------------------------------------------------------------
 
-    def _motors_dict(self):
-        """Build motors dict for FeetechMotorsBus: {name: (id, model)}."""
-        return {
-            name: (mid, "sts3215")
-            for name, mid in zip(self.joint_names, self.motor_ids)
-        }
+    def _fail(self, message):
+        """Log why the real arm cannot be used, then stop the node."""
+        self.get_logger().error(message)
+        raise ArmBusError(message)
+
+    def _open_bus(self, role, port):
+        try:
+            bus = FeetechArmBus(
+                port, self.joint_names, self.motor_ids, baudrate=self.baudrate
+            )
+            bus.connect()
+            if role == "leader":
+                # The leader is moved by hand, so it must be limp.
+                bus.write("Torque_Enable", {name: 0 for name in self.joint_names})
+        except Exception as exc:
+            self._close_buses()
+            self._fail(
+                f"Failed to connect the {role} arm on {port}: {exc}. "
+                "To run without an arm, set simulate:=true."
+            )
+        self.get_logger().info(f"{role.capitalize()} bus connected on {port}")
+        return bus
 
     def connect_follower(self):
         """Connect to the follower arm bus."""
-        try:
-            self.follower_bus = FeetechMotorsBus(
-                port=self.follower_port, motors=self._motors_dict()
-            )
-            self.follower_bus.connect()
-            self.get_logger().info(f"Follower bus connected on {self.follower_port}")
-        except Exception as exc:
-            self.get_logger().error(
-                f"Failed to connect follower bus on {self.follower_port}: {exc}. "
-                "Falling back to simulation mode."
-            )
-            self.follower_bus = None
+        self.follower_bus = self._open_bus("follower", self.follower_port)
 
     def connect_leader(self):
         """Connect to the leader arm bus (teleop mode only)."""
-        try:
-            self.leader_bus = FeetechMotorsBus(
-                port=self.leader_port, motors=self._motors_dict()
-            )
-            self.leader_bus.connect()
-            self.get_logger().info(f"Leader bus connected on {self.leader_port}")
-        except Exception as exc:
-            self.get_logger().error(
-                f"Failed to connect leader bus on {self.leader_port}: {exc}."
-            )
-            self.leader_bus = None
+        self.leader_bus = self._open_bus("leader", self.leader_port)
+
+    def _close_buses(self):
+        """Close open ports. Does not change torque."""
+        for role in ("follower", "leader"):
+            bus = getattr(self, f"{role}_bus")
+            if bus is None:
+                continue
+            try:
+                bus.disconnect()
+                self.get_logger().info(f"{role.capitalize()} bus disconnected.")
+            except Exception as exc:
+                self.get_logger().warn(f"Error disconnecting {role}: {exc}")
+            setattr(self, f"{role}_bus", None)
 
     # ------------------------------------------------------------------
     # Unit conversions
@@ -300,11 +316,13 @@ class ArmDriverNode(Node):
         positions = self._read_follower_positions()
         _t1 = time.perf_counter() if self._diag_enabled else None
 
-        js = JointState()
-        js.header.stamp = now
-        js.name = self.joint_names
-        js.position = positions
-        self.joint_state_pub.publish(js)
+        # None is a failed read. Publish nothing, so consumers see it go stale.
+        if positions is not None:
+            js = JointState()
+            js.header.stamp = now
+            js.name = self.joint_names
+            js.position = positions
+            self.joint_state_pub.publish(js)
 
         _t2 = time.perf_counter() if self._diag_enabled else None
 
@@ -319,11 +337,12 @@ class ArmDriverNode(Node):
             if self._diag_enabled and _tl0 is not None:
                 self._t_read_leader.append((time.perf_counter() - _tl0) * 1000.0)
 
-            ljs = JointState()
-            ljs.header.stamp = now
-            ljs.name = self.joint_names
-            ljs.position = leader_pos
-            self.leader_state_pub.publish(ljs)
+            if leader_pos is not None:
+                ljs = JointState()
+                ljs.header.stamp = now
+                ljs.name = self.joint_names
+                ljs.position = leader_pos
+                self.leader_state_pub.publish(ljs)
 
         self._hold_stale_command()
 
@@ -336,7 +355,7 @@ class ArmDriverNode(Node):
             self._write_joint_targets(action.positions)
 
     def _read_follower_positions(self):
-        """Read follower arm positions; returns radians list."""
+        """Follower positions in radians. None when the bus read fails."""
         if self.follower_bus is not None:
             try:
                 ticks_dict = self.follower_bus.read("Present_Position")
@@ -346,10 +365,11 @@ class ArmDriverNode(Node):
                 self.get_logger().warn(
                     f"Follower read error: {exc}", throttle_duration_sec=5.0
                 )
+                return None
         return list(self.sim_positions)
 
     def _read_leader_positions(self):
-        """Read leader arm positions; returns radians list."""
+        """Leader positions in radians. None without a leader or a good read."""
         if self.leader_bus is not None:
             try:
                 ticks_dict = self.leader_bus.read("Present_Position")
@@ -359,7 +379,7 @@ class ArmDriverNode(Node):
                 self.get_logger().warn(
                     f"Leader read error: {exc}", throttle_duration_sec=5.0
                 )
-        return [0.0] * self.num_joints
+        return None
 
     # ------------------------------------------------------------------
     # Subscribers
@@ -408,12 +428,23 @@ class ArmDriverNode(Node):
 
     def joint_command_cb(self, msg: JointState):
         """Receive commanded joint positions and write to follower arm."""
-        name_to_pos = dict(zip(msg.name, msg.position))
-        commanded = [float(name_to_pos.get(n, 0.0)) for n in self.joint_names]
-        if self._safety.last_command is None and self.follower_bus is not None:
+        reference = self._safety.last_command
+        if reference is None:
             reference = self._read_follower_positions()
-        else:
-            reference = list(self.sim_positions)
+        if reference is None:
+            self.get_logger().warn(
+                "Ignoring joint command: the present position cannot be read.",
+                throttle_duration_sec=5.0,
+            )
+            return
+        commanded, error = complete_command(
+            msg.name, msg.position, self.joint_names, reference
+        )
+        if error:
+            self.get_logger().warn(
+                f"Ignoring joint command: {error}.", throttle_duration_sec=5.0
+            )
+            return
         action = self._safety.accept_command(
             commanded, time.monotonic(), reference
         )
@@ -509,23 +540,18 @@ class ArmDriverNode(Node):
                 self.get_logger().info("Arm torque disabled before shutdown.")
             except Exception as exc:
                 self.get_logger().warn(f"Error disabling torque: {exc}")
-            try:
-                self.follower_bus.disconnect()
-                self.get_logger().info("Follower bus disconnected.")
-            except Exception as exc:
-                self.get_logger().warn(f"Error disconnecting follower: {exc}")
-        if self.leader_bus is not None:
-            try:
-                self.leader_bus.disconnect()
-                self.get_logger().info("Leader bus disconnected.")
-            except Exception as exc:
-                self.get_logger().warn(f"Error disconnecting leader: {exc}")
+        self._close_buses()
         super().destroy_node()
 
 
 def main(args=None):
     rclpy.init(args=args)
-    node = ArmDriverNode()
+    try:
+        node = ArmDriverNode()
+    except ArmBusError:
+        # Already logged. A non-zero exit makes ros2 launch report it.
+        rclpy.shutdown()
+        sys.exit(1)
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:

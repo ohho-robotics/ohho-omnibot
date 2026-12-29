@@ -29,3 +29,14 @@ arm_driver_node:
     # these when a calibration file is loaded. Do not paste measured ticks
     # here. See CALIBRATION.md.
     home_ticks: [2048, 2048, 2048, 2048, 2048, 2048]
+
+# Leader arm drives the follower through teleop_safety. Off by default.
+# See docs/leader-teleop.md.
+leader_teleop_node:
+  ros__parameters:
+    enabled: false
+    # Also arms base driving. Leave false when a headset, phone or browser
+    # is connected, because they send their own heartbeat.
+    publish_heartbeat: false
+    # Every joint must match this closely to start. Capped at 0.15 rad.
+    start_tolerance_rad: 0.1

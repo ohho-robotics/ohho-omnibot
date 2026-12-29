@@ -241,11 +241,18 @@ class TestScriptedCommand:
         assert stale.rewrite is False
         assert stale.positions is None
 
-    def test_missing_name_defaults_to_zero(self):
+    def test_missing_name_holds_that_joint(self):
         commander = _commander()
-        written = commander.on_command(["arm_shoulder_pan"], [0.1], 0.0)
-        assert written[0] == pytest.approx(0.1)
-        assert written[1:] == pytest.approx([0.0] * 5)
+        pose = [0.5, -0.4, 0.3, 0.2, -0.1, 0.4]
+        commander.on_feedback(commander.joint_names, pose)
+        written = commander.on_command(["arm_shoulder_pan"], [0.6], 0.0)
+        assert written == pytest.approx([0.6] + pose[1:])
+
+    def test_unusable_command_is_not_written(self):
+        commander = _commander()
+        assert commander.on_command(["shoulder_pan"], [0.1], 0.0) is None
+        assert commander.on_command(["arm_shoulder_pan"], [float("nan")], 0.0) is None
+        assert commander.last_written is None
 
 
 class TestGazeboWiring:
