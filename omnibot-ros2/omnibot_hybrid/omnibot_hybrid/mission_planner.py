@@ -38,6 +38,10 @@ Subscribed topics
 ─────────────────
   /mission/command  std_msgs/String  — new mission instruction
   /mission/cancel   std_msgs/String  — any message aborts current mission
+  /emergency_stop   std_msgs/Bool    — true aborts the mission, cancels Nav2
+                                       goals, and refuses new missions
+  /ohho/safety/state std_msgs/String — reports /ohho/estop_reset, after which
+                                       new missions are accepted again
 """
 
 import math
@@ -47,11 +51,16 @@ import threading
 import yaml
 from ament_index_python.packages import get_package_share_directory
 
+from omnibot_hybrid.stop_latch import TOPIC_SAFETY_STATE, StopLatch
+
 import rclpy
 from rclpy.action import ActionClient
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 
+from action_msgs.msg import GoalStatus
+from action_msgs.srv import CancelGoal
 from geometry_msgs.msg import PoseStamped
 from nav2_msgs.action import NavigateToPose
 from std_msgs.msg import Bool, String
@@ -114,6 +123,11 @@ class MissionPlanner(Node):
         self._odom_x: float = 0.0
         self._odom_y: float = 0.0
         self._phase_deadline: float = 0.0  # wall-clock deadline for current phase
+        self._stop = StopLatch()
+        self._nav_goal_handle = None
+        # Bumped when a Nav2 goal is sent or dropped, so a late response or
+        # result from a dropped goal cannot start the next phase.
+        self._nav_goal_seq: int = 0
 
         # ── Publishers ────────────────────────────────────────────────────────
         self._mode_pub = self.create_publisher(String, "/control_mode", 10)
@@ -140,6 +154,20 @@ class MissionPlanner(Node):
             10,
             callback_group=self._cb_group,
         )
+        self.create_subscription(
+            Bool, "/emergency_stop", self._on_estop, 10, callback_group=self._cb_group
+        )
+        self.create_subscription(
+            String,
+            TOPIC_SAFETY_STATE,
+            self._on_safety_state,
+            QoSProfile(
+                depth=10,
+                reliability=ReliabilityPolicy.RELIABLE,
+                durability=DurabilityPolicy.TRANSIENT_LOCAL,
+            ),
+            callback_group=self._cb_group,
+        )
 
         # Odometry for RL nav arrival polling
         from nav_msgs.msg import Odometry as _Odometry
@@ -151,6 +179,13 @@ class MissionPlanner(Node):
         # ── Nav2 action client ────────────────────────────────────────────────
         self._nav_client = ActionClient(
             self, NavigateToPose, "navigate_to_pose", callback_group=self._cb_group
+        )
+        # An empty CancelGoal request cancels every goal, including one that
+        # another client sent straight to Nav2.
+        self._nav_cancel_client = self.create_client(
+            CancelGoal,
+            "navigate_to_pose/_action/cancel_goal",
+            callback_group=self._cb_group,
         )
 
         # Publish status at 2 Hz
@@ -228,6 +263,12 @@ class MissionPlanner(Node):
     # ── Subscriber callbacks ──────────────────────────────────────────────────
 
     def _on_command(self, msg: String) -> None:
+        if self._stop.latched:
+            self.get_logger().warn(
+                "Mission refused: emergency stop is latched. "
+                "Call /ohho/estop_reset, then send the mission again."
+            )
+            return
         if self._phase not in ("idle", "done"):
             self.get_logger().warn(
                 f'Mission already running (phase="{self._phase}"). '
@@ -252,13 +293,46 @@ class MissionPlanner(Node):
 
     def _on_cancel(self, _msg: String) -> None:
         self.get_logger().info(f'Mission cancelled (was phase="{self._phase}").')
+        self._clear_mission()
+        self._cancel_nav2_goal()
+        # A stopped robot stays in teleop until a person selects a mode.
+        self._set_mode("teleop" if self._stop.latched else "nav2")
+        self._set_arm_mode("policy")  # return arm control to SmolVLA
+        self._publish_status()
+
+    def _on_estop(self, msg: Bool) -> None:
+        if self._stop.on_emergency_stop(bool(msg.data)):
+            self._abort_for_stop()
+
+    def _on_safety_state(self, msg: String) -> None:
+        if self._stop.on_safety_state(msg.data):
+            self._abort_for_stop()
+
+    def _abort_for_stop(self) -> None:
+        self.get_logger().warn(
+            f'Emergency stop — mission aborted (was phase="{self._phase}").'
+        )
+        self._clear_mission()
+        self._cancel_nav2_goal()
+        if self._nav_cancel_client.service_is_ready():
+            self._nav_cancel_client.call_async(CancelGoal.Request())
+        self._set_mode("teleop")  # also disables the policy
+        self._set_arm_mode("policy")
+        self._publish_status()
+
+    def _clear_mission(self) -> None:
         self._phase = "idle"
         with self._mission_lock:
             self._mission = None
         self._rl_nav_goal = None
-        self._set_mode("nav2")  # return base control to Nav2
-        self._set_arm_mode("policy")  # return arm control to SmolVLA
-        self._publish_status()
+        self._phase_deadline = 0.0
+
+    def _cancel_nav2_goal(self) -> None:
+        """Cancel this planner's Nav2 goal and ignore anything it reports later."""
+        self._nav_goal_seq += 1
+        handle, self._nav_goal_handle = self._nav_goal_handle, None
+        if handle is not None:
+            handle.cancel_goal_async()
 
     def _odom_cb(self, msg) -> None:
         self._odom_x = msg.pose.pose.position.x
@@ -349,20 +423,43 @@ class MissionPlanner(Node):
 
         goal = NavigateToPose.Goal()
         goal.pose = pose
+        self._nav_goal_seq += 1
+        seq = self._nav_goal_seq
         future = self._nav_client.send_goal_async(goal)
-        future.add_done_callback(self._on_nav2_goal_response)
+        future.add_done_callback(lambda done: self._on_nav2_goal_response(done, seq))
 
-    def _on_nav2_goal_response(self, future) -> None:
+    def _on_nav2_goal_response(self, future, seq: int) -> None:
         goal_handle = future.result()
+        if seq != self._nav_goal_seq:
+            # Cancelled or stopped before Nav2 answered.
+            if goal_handle.accepted:
+                goal_handle.cancel_goal_async()
+            return
         if not goal_handle.accepted:
             self.get_logger().error("Nav2 goal was rejected.")
             self._phase = "idle"
             self._publish_status()
             return
         self.get_logger().info("Nav2 goal accepted — navigating...")
-        goal_handle.get_result_async().add_done_callback(self._on_nav2_result)
+        self._nav_goal_handle = goal_handle
+        goal_handle.get_result_async().add_done_callback(
+            lambda done: self._on_nav2_result(done, seq)
+        )
 
-    def _on_nav2_result(self, future) -> None:
+    def _on_nav2_result(self, future, seq: int) -> None:
+        if seq != self._nav_goal_seq:
+            return
+        self._nav_goal_handle = None
+        status = future.result().status
+        if status != GoalStatus.STATUS_SUCCEEDED:
+            # Do not start the arm phase at a place the robot did not reach.
+            self.get_logger().error(
+                f"Nav2 did not reach the goal (status {status}). Aborting mission."
+            )
+            self._clear_mission()
+            self._set_mode("nav2")
+            self._publish_status()
+            return
         self.get_logger().info("Nav2 navigation complete.")
         with self._mission_lock:
             has_vla = self._mission and "vla" in self._mission
@@ -451,6 +548,7 @@ class MissionPlanner(Node):
             "Aborting mission."
         )
         self._phase = "done"
+        self._cancel_nav2_goal()
         self._set_mode("nav2")
         self._set_arm_mode("policy")
         self._phase_deadline = 0.0

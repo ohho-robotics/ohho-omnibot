@@ -35,6 +35,13 @@ from rclpy.action import ActionClient
 from sensor_msgs.msg import Image, Imu, JointState, LaserScan
 from trajectory_msgs.msg import JointTrajectoryPoint
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sim_isolation
+from sim_isolation import TestSimulatorStopped  # Runs after launch shuts down.
+
+# Before launch and rclpy start: both read the environment.
+sim_isolation.isolate("launch", 81)
+
 ARM_JOINTS = (
     "arm_shoulder_pan",
     "arm_shoulder_lift",
@@ -52,6 +59,7 @@ ACTIVE_CONTROLLERS = (
 
 
 def generate_test_description():
+    sim_isolation.require_clean_start()
     bringup = FindPackageShare("omnibot_bringup").find("omnibot_bringup")
     launch_file = os.path.join(bringup, "launch", "sim.launch.py")
     return LaunchDescription(
@@ -160,6 +168,7 @@ class TestSimSmoke(unittest.TestCase):
         )
         self.assertTrue(topics_ok, "sensor topics were late")
         self.assertGreater(len(self.scan[-1].ranges), 0)
+        sim_isolation.assert_single_simulator(self, self.node)
 
         start = self.odom[-1].pose.pose.position
         _log(

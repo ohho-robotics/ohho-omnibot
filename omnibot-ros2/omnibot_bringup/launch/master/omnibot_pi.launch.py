@@ -165,6 +165,14 @@ def generate_launch_description():
         default_value="true",
         description="Start SLAM stack (slam_toolbox + rtabmap + octomap)",
     )
+    declare_rtabmap_args = DeclareLaunchArgument(
+        "rtabmap_args",
+        default_value="--delete_db_on_start",
+        description=(
+            "RTAB-Map command-line arguments. The default starts a new map on "
+            "every launch. Pass rtabmap_args:='' to keep the saved map."
+        ),
+    )
     declare_nav2 = DeclareLaunchArgument(
         "nav2",
         default_value="true",
@@ -397,6 +405,21 @@ def generate_launch_description():
         },
     )
 
+    # The Astra driver publishes its own TF tree rooted at camera_link. Join it
+    # to the URDF mount so RTAB-Map can place the colour and depth images.
+    astra_mount_tf = Node(
+        package="tf2_ros",
+        executable="static_transform_publisher",
+        name="astra_mount_tf",
+        condition=IfCondition(LaunchConfiguration("depth_camera")),
+        arguments=[
+            "--frame-id",
+            "depth_camera_link",
+            "--child-frame-id",
+            "camera_link",
+        ],
+    )
+
     # ── 6. depth → /scan ─────────────────────────────────────────────────────
     depth_to_scan = Node(
         package="depthimage_to_laserscan",
@@ -409,7 +432,9 @@ def generate_launch_description():
                 "scan_height": 1,
                 "range_min": 0.3,
                 "range_max": 8.0,
-                "output_frame": "depth_camera_optical_frame",
+                # A LaserScan frame needs x forward and z up. The optical
+                # frame has z forward, which stands the scan on end.
+                "output_frame": "depth_camera_link",
             }
         ],
         remappings=[
@@ -463,7 +488,7 @@ def generate_launch_description():
             ("odom", "/odometry/filtered"),
             ("grid_map", "/rtabmap/grid_map"),
         ],
-        arguments=["--delete_db_on_start"],
+        arguments=[LaunchConfiguration("rtabmap_args")],
     )
 
     # ── 11. OctoMap server ────────────────────────────────────────────────────
@@ -556,6 +581,7 @@ def generate_launch_description():
             declare_depth_camera,
             declare_ai_perception,
             declare_slam,
+            declare_rtabmap_args,
             declare_nav2,
             declare_arm,
             declare_calibration_file,
@@ -580,6 +606,7 @@ def generate_launch_description():
             cam_right,
             cam_wrist,
             astra_camera,
+            astra_mount_tf,
             depth_to_scan,
             bev_stitcher,
             # State estimation

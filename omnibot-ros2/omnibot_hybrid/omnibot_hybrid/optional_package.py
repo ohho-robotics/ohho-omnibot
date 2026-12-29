@@ -143,7 +143,7 @@ def PackageAvailable(
     ``PackageNotFoundError``. ``enabled`` is a ``LaunchConfiguration``,
     another substitution, or the strings ``true`` / ``false``.
     """
-    from launch.conditions import Condition
+    from launch.condition import Condition
 
     warn_once = WarnOnce()
 

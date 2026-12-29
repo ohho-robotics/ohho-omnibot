@@ -151,6 +151,15 @@ def generate_launch_description():
         ),
     )
 
+    declare_programs = DeclareLaunchArgument(
+        "programs",
+        default_value="true",
+        description=(
+            "Let OhhO View start and stop the programs listed in "
+            "config/programs.yaml (mapping, cameras)."
+        ),
+    )
+
     use_ekf = LaunchConfiguration("ekf")
     use_metrics = LaunchConfiguration("use_metrics")
     metrics_port = LaunchConfiguration("metrics_port")
@@ -328,6 +337,27 @@ def generate_launch_description():
         ],
     )
 
+    cloud_preview = Node(
+        package="omnibot_bringup",
+        executable="cloud_preview.py",
+        name="ohho_cloud_preview",
+        output="screen",
+    )
+
+    program_supervisor = Node(
+        package="omnibot_bringup",
+        executable="program_supervisor.py",
+        name="ohho_program_supervisor",
+        output="screen",
+        condition=IfCondition(LaunchConfiguration("programs")),
+        parameters=[
+            {
+                "programs_yaml": os.path.join(pkg_bringup, "config", "programs.yaml"),
+                "sim": False,
+            }
+        ],
+    )
+
     # OTA update agent. omnibot_ota is not in this repository.
     # Polls manifest.json for updates; Android app calls /ota/* services.
     # Enable with: ros2 launch omnibot_bringup robot.launch.py use_ota:=true ota_manifest_url:=<URL>
@@ -353,6 +383,7 @@ def generate_launch_description():
             declare_descriptor,
             declare_ros2_control,
             declare_calibration_file,
+            declare_programs,
             driver_with_ekf,
             driver_without_ekf,
             ros2_control_node,
@@ -364,5 +395,7 @@ def generate_launch_description():
             metrics_bridge_node,
             ota_agent_node,
             descriptor_node,
+            program_supervisor,
+            cloud_preview,
         ]
     )

@@ -117,6 +117,10 @@ RUN rosdep init 2>/dev/null || true && rosdep update
 WORKDIR /workspaces/OmniBot
 COPY . /workspaces/OmniBot
 
+# A Windows checkout made before .gitattributes forced LF still has CRLF on disk,
+# and COPY keeps it. `#!/usr/bin/env python3\r` then fails with exit 127.
+RUN find . -type f \( -name '*.py' -o -name '*.sh' \) -exec sed -i 's/\r$//' {} +
+
 # Fix symlinks if checked out on a filesystem without symlink support
 RUN for link in src/*; do \
       if [ -f "$link" ] && [ ! -L "$link" ]; then \

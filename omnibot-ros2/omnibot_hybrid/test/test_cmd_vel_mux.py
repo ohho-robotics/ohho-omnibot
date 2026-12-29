@@ -42,6 +42,12 @@ def _set_mode(node: CmdVelMux, mode: str) -> None:
     node._mode_cb(msg)
 
 
+def _reset(node: CmdVelMux) -> None:
+    """Report a completed /ohho/estop_reset the way teleop_safety does."""
+    node._safety_state_cb(String(data='{"latched": true, "reason": "estop"}'))
+    node._safety_state_cb(String(data='{"latched": false, "reason": ""}'))
+
+
 def _make_twist(x: float = 1.0) -> Twist:
     t = Twist()
     t.linear.x = x
@@ -181,6 +187,32 @@ class TestStopWithinOneCycle:
         clear.data = False
         mux_node._estop_cb(clear)
         mux_node._teleop_cb(_make_twist(0.3))
+        mux_node._out_pub.publish.assert_not_called()
+        _reset(mux_node)
+        mux_node._teleop_cb(_make_twist(0.3))
+        mux_node._out_pub.publish.assert_called_once()
+
+    @pytest.mark.parametrize(
+        "mode,callback_name",
+        [("nav2", "_nav2_cb"), ("vla", "_vla_cb"), ("rl_nav", "_rl_nav_cb")],
+    )
+    def test_autonomy_needs_a_reset_and_a_new_mode_after_a_stop(
+        self, mux_node, mode, callback_name
+    ):
+        _set_mode(mux_node, mode)
+        send = getattr(mux_node, callback_name)
+        mux_node._estop_cb(Bool(data=True))
+        mux_node._out_pub.reset_mock()
+        mux_node._estop_cb(Bool(data=False))
+        _set_mode(mux_node, mode)
+        send(_make_twist(0.4))
+        mux_node._out_pub.publish.assert_not_called()
+        _reset(mux_node)
+        send(_make_twist(0.4))
+        mux_node._out_pub.publish.assert_not_called()
+        _set_mode(mux_node, mode)
+        mux_node._out_pub.reset_mock()
+        send(_make_twist(0.4))
         mux_node._out_pub.publish.assert_called_once()
 
 
