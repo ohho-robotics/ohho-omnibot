@@ -1,8 +1,13 @@
-"""HTTP client for OhhO Serve (/health, /load_model, /predict, /metrics)."""
+"""HTTP client for OhhO Serve (/health, /load_model, /predict, /reset, /metrics).
+
+Cameras are sent as base64 JPEG under their short names (``wrist``, ``bev``),
+with the robot state as a list beside them.
+"""
 
 from __future__ import annotations
 
 import base64
+import io
 import json
 import urllib.error
 import urllib.parse
@@ -24,9 +29,16 @@ def normalize_checkpoint_uri(checkpoint: str) -> str:
     return path
 
 
+def to_numpy(value: Any) -> np.ndarray:
+    """Array from a numpy value or a torch tensor on any device."""
+    if hasattr(value, "detach"):
+        value = value.detach().cpu()
+    return np.asarray(value)
+
+
 def tensor_to_uint8_hwc(value: Any) -> np.ndarray:
     """Convert policy obs image (CHW float batch or HWC uint8) to HWC uint8."""
-    arr = np.asarray(value)
+    arr = to_numpy(value)
     if arr.ndim == 4:
         arr = arr[0]
     if arr.ndim == 3 and arr.shape[0] in (1, 3) and arr.shape[-1] not in (1, 3):
@@ -41,8 +53,27 @@ def tensor_to_uint8_hwc(value: Any) -> np.ndarray:
     return arr
 
 
-def encode_image_b64(image_hwc: np.ndarray) -> str:
-    return base64.b64encode(np.ascontiguousarray(image_hwc).tobytes()).decode("ascii")
+def encode_image_b64(image_hwc: np.ndarray, quality: int = 95) -> str:
+    """Base64 JPEG of an RGB uint8 HWC image."""
+    rgb = np.ascontiguousarray(image_hwc)
+    try:
+        from PIL import Image
+    except ImportError:
+        import cv2
+
+        ok, encoded = cv2.imencode(
+            ".jpg",
+            cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR),
+            [cv2.IMWRITE_JPEG_QUALITY, quality],
+        )
+        if not ok:
+            raise ServeError("could not encode camera image as JPEG")
+        data = encoded.tobytes()
+    else:
+        buffer = io.BytesIO()
+        Image.fromarray(rgb).save(buffer, format="JPEG", quality=quality)
+        data = buffer.getvalue()
+    return base64.b64encode(data).decode("ascii")
 
 
 def parse_action_vector(action_field: Any, action_dim: int = 9) -> np.ndarray:
@@ -74,10 +105,12 @@ class ServeClient:
         base_url: str = "http://127.0.0.1:8000",
         *,
         timeout_sec: float = 0.5,
+        load_timeout_sec: float = 180.0,
         api_key: str = "",
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.timeout_sec = float(timeout_sec)
+        self.load_timeout_sec = float(load_timeout_sec)
         self.api_key = api_key or ""
 
     def _headers(self, json_body: bool = False) -> dict[str, str]:
@@ -96,6 +129,7 @@ class ServeClient:
         query: dict[str, str] | None = None,
         body: bytes | None = None,
         json_body: bool = False,
+        timeout_sec: float | None = None,
     ) -> Any:
         url = f"{self.base_url}{path}"
         if query:
@@ -107,12 +141,14 @@ class ServeClient:
             headers=self._headers(json_body=json_body),
         )
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout_sec) as resp:
+            with urllib.request.urlopen(
+                req, timeout=timeout_sec or self.timeout_sec
+            ) as resp:
                 raw = resp.read()
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")
             raise ServeError(f"HTTP {exc.code} {path}: {detail}") from exc
-        except urllib.error.URLError as exc:
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
             raise ServeError(f"Serve unreachable at {url}: {exc}") from exc
         if not raw:
             return {}
@@ -135,7 +171,16 @@ class ServeClient:
 
     def load_model(self, model_path: str) -> dict[str, Any]:
         path = normalize_checkpoint_uri(model_path)
-        return self._request("POST", "/load_model", query={"model_path": path})
+        return self._request(
+            "POST",
+            "/load_model",
+            query={"model_path": path},
+            timeout_sec=self.load_timeout_sec,
+        )
+
+    def reset(self) -> dict[str, Any]:
+        """Drop the actions the server has queued for the current run."""
+        return self._request("POST", "/reset")
 
     def predict(
         self,
@@ -143,18 +188,19 @@ class ServeClient:
         wrist_image: np.ndarray,
         *,
         bev_image: np.ndarray | None = None,
+        state: Any = None,
         extra_config: dict[str, Any] | None = None,
     ) -> tuple[np.ndarray, float]:
-        wrist_hwc = tensor_to_uint8_hwc(wrist_image)
-        config: dict[str, Any] = dict(extra_config or {})
+        images = {"wrist": encode_image_b64(tensor_to_uint8_hwc(wrist_image))}
         if bev_image is not None:
-            config["bev_image_b64"] = encode_image_b64(tensor_to_uint8_hwc(bev_image))
-            config["bev_shape"] = list(tensor_to_uint8_hwc(bev_image).shape)
-        payload = {
+            images["bev"] = encode_image_b64(tensor_to_uint8_hwc(bev_image))
+        payload: dict[str, Any] = {
             "instruction": instruction or "",
-            "image_base64": encode_image_b64(wrist_hwc),
-            "config": config,
+            "images": images,
+            "config": dict(extra_config or {}),
         }
+        if state is not None:
+            payload["state"] = [float(x) for x in to_numpy(state).ravel()]
         doc = self._request(
             "POST",
             "/predict",

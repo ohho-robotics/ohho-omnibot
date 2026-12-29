@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import numpy as np
@@ -9,6 +10,9 @@ import numpy as np
 from ..serve.client import ServeClient, ServeError, normalize_checkpoint_uri
 from .base import PolicyAdapter
 from .registry import register
+
+
+logger = logging.getLogger(__name__)
 
 
 @register("serve")
@@ -35,7 +39,9 @@ class ServeAdapter(PolicyAdapter):
             api_key=self.api_key,
         )
         health = self._client.health()
-        if not health.get("model_loaded"):
+        served = health.get("model_path")
+        wrong = served is not None and self._checkpoint and served != self._checkpoint
+        if wrong or not health.get("model_loaded"):
             if not self._checkpoint:
                 raise ServeError(
                     "Serve model not loaded and no checkpoint_path configured"
@@ -43,7 +49,13 @@ class ServeAdapter(PolicyAdapter):
             self._client.load_model(self._checkpoint)
 
     def reset(self) -> None:
-        return
+        """Clear the server's action queue. The node calls this from callbacks."""
+        if self._client is None:
+            return
+        try:
+            self._client.reset()
+        except ServeError as exc:
+            logger.warning("Serve reset failed; queued actions may be stale: %s", exc)
 
     def select_action(self, obs: dict) -> np.ndarray:
         if self._client is None:
@@ -59,6 +71,7 @@ class ServeAdapter(PolicyAdapter):
             task,
             wrist,
             bev_image=bev,
+            state=obs.get(self.state_key),
         )
         return vector.astype(np.float32, copy=False)
 
