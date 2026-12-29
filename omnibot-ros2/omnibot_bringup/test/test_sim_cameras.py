@@ -160,9 +160,13 @@ class TestXacroSensors:
     def test_quest_sensors_are_behind_vr_cameras(self):
         text = XACRO.read_text(encoding="utf-8")
         ET.parse(XACRO)
-        assert f'name="vr_cam_width" value="{support.QUEST_WIDTH}"' in text
-        assert f'name="vr_cam_height" value="{support.QUEST_HEIGHT}"' in text
-        assert f'name="vr_cam_rate" value="{support.QUEST_FPS}"' in text
+        # The launch can shrink the streams. The defaults stay at Quest size.
+        assert f'name="vr_camera_width" default="{support.QUEST_WIDTH}"' in text
+        assert f'name="vr_camera_rate" default="{support.QUEST_FPS}"' in text
+        assert 'name="vr_cam_width" value="$(arg vr_camera_width)"' in text
+        assert 'name="vr_cam_height" value="${int(vr_cam_width * 9 / 16)}"' in text
+        assert 'name="vr_cam_rate" value="$(arg vr_camera_rate)"' in text
+        assert support.QUEST_WIDTH * 9 // 16 == support.QUEST_HEIGHT
         assert 'name="vr_cameras" default="false"' in text
         minimal = text.index('name="front_cam_width" value="160"')
         override = text.index('name="front_cam_width" value="${vr_cam_width}"')
