@@ -1,0 +1,26 @@
+<?xml version="1.0" ?>
+<!--
+  Copyright 2026 OhhO Robotics
+  SPDX-License-Identifier: Apache-2.0
+
+  Low platform for pick_place_layout:=low. The SO-101 shoulder is about
+  0.30 m above the ground, so it cannot reach the 0.73 m table.
+  Size matches the "low" entry in pick_place_spawn.LAYOUTS.
+-->
+<sdf version="1.8">
+  <model name="pick_place_table">
+    <static>true</static>
+    <link name="link">
+      <collision name="collision">
+        <geometry><box><size>0.90 0.55 0.16</size></box></geometry>
+      </collision>
+      <visual name="visual">
+        <geometry><box><size>0.90 0.55 0.16</size></box></geometry>
+        <material>
+          <ambient>0.62 0.45 0.28 1</ambient>
+          <diffuse>0.62 0.45 0.28 1</diffuse>
+        </material>
+      </visual>
+    </link>
+  </model>
+</sdf>

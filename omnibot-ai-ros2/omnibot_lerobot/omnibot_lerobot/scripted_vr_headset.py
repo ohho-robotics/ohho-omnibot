@@ -20,6 +20,9 @@ canonical integer from 0 to 232 other than 30.
 
 from __future__ import annotations
 
+import math
+import os
+import subprocess
 import sys
 import time
 
@@ -34,8 +37,13 @@ from omnibot_lerobot.scripted_vr_pick import (
     RATE_HZ,
     RAW_ARM_TOPIC,
     RAW_BASE_TOPIC,
+    arm_settled,
+    cube_in_bin,
+    cube_phases,
     isolation_failure,
     joint_motion_rad,
+    lead_toward,
+    parse_world_poses,
     step_toward,
     write_collection_record,
 )
@@ -52,6 +60,7 @@ def main(args=None) -> int:
     import rclpy
     from geometry_msgs.msg import Twist
     from rclpy.node import Node
+    from rosgraph_msgs.msg import Clock
     from sensor_msgs.msg import JointState
     from std_msgs.msg import Empty, String
     from std_srvs.srv import Trigger
@@ -63,6 +72,14 @@ def main(args=None) -> int:
             self.declare_parameter("episodes", 3)
             self.declare_parameter("dataset_dir", "")
             self.declare_parameter("pick_place_seed", 0)
+            self.declare_parameter("follow_cube", False)
+            self.declare_parameter("world", "apartment")
+            self.follow_cube = bool(self.get_parameter("follow_cube").value)
+            self.world = str(self.get_parameter("world").value)
+            self.sim_time = None
+            if self.follow_cube:
+                # Pace by the simulator, so a slow sim does not cut moves short.
+                self.create_subscription(Clock, "/clock", self._on_clock, 10)
             self.episodes = int(self.get_parameter("episodes").value)
             dataset = self.get_parameter("dataset_dir").value
             self.dataset_dir = dataset if isinstance(dataset, str) else ""
@@ -91,6 +108,64 @@ def main(args=None) -> int:
             if positions is None:
                 return
             self.measured = [float(value) for value in positions]
+
+        def _on_clock(self, msg):
+            self.sim_time = msg.clock.sec + msg.clock.nanosec * 1e-9
+
+        def _now(self):
+            if self.follow_cube and self.sim_time is not None:
+                return self.sim_time
+            return time.monotonic()
+
+        def _gz(self, *args):
+            done = subprocess.run(
+                ["gz", *args], capture_output=True, text=True, timeout=60, check=False
+            )
+            return done.stdout
+
+        def _scene(self):
+            # The table, cube and bin spawn a few seconds after the robot.
+            names = ("pick_place_cube", "pick_place_bin", "omnibot")
+            deadline = time.monotonic() + 60.0
+            while True:
+                text = self._gz("topic", "-e", "-n", "1", "-t", f"/world/{self.world}/pose/info")
+                poses = parse_world_poses(text)
+                missing = [name for name in names if name not in poses]
+                if not missing:
+                    break
+                if time.monotonic() > deadline:
+                    raise RuntimeError(f"Gazebo pose is missing {missing}")
+                self._wait_sim(0.5)
+            cube, bin_pose, robot = (poses[name] for name in names)
+            return cube, bin_pose, (robot[0], robot[1], robot[3])
+
+        def _reset_scene(self, seed):
+            from ament_index_python.packages import get_package_share_directory
+
+            scripts = os.path.join(get_package_share_directory("omnibot_bringup"), "scripts")
+            if scripts not in sys.path:
+                sys.path.insert(0, scripts)
+            import pick_place_spawn
+
+            layout = pick_place_spawn.layout_for_seed(seed, "low")
+            for pose in (layout.bin, layout.cube):
+                request = (
+                    f'name: "{pose.name}", '
+                    f"position: {{x: {pose.x}, y: {pose.y}, z: {pose.z}}}, "
+                    f"orientation: {{z: {math.sin(pose.yaw / 2)}, w: {math.cos(pose.yaw / 2)}}}"
+                )
+                self._gz(
+                    "service", "-s", f"/world/{self.world}/set_pose",
+                    "--reqtype", "gz.msgs.Pose", "--reptype", "gz.msgs.Boolean",
+                    "--timeout", "5000", "--req", request,
+                )
+            self._wait_sim(1.5)
+
+        def _wait_sim(self, seconds):
+            start = self._now()
+            while self._now() - start < seconds:
+                self._publish_mode_and_heartbeat()
+                self._spin_once(0.02)
 
         def _on_gated_arm(self, _msg):
             self.gated_arm += 1
@@ -128,9 +203,9 @@ def main(args=None) -> int:
                     return True
             return False
 
-        def _call(self, client):
+        def _call(self, client, timeout=5.0):
             future = client.call_async(Trigger.Request())
-            deadline = time.monotonic() + 5.0
+            deadline = time.monotonic() + timeout
             while not future.done() and time.monotonic() < deadline:
                 self._publish_mode_and_heartbeat()
                 self._spin_once(0.05)
@@ -138,21 +213,37 @@ def main(args=None) -> int:
                 return None
             return future.result()
 
-        def _run_episode(self):
+        def _run_episode(self, phases=PHASES):
             self.gated_arm = 0
             self.gated_base = 0
             origin = list(self.measured)
             peak = 0.0
             commanded = list(self.measured)
             period = 1.0 / RATE_HZ
-            for phase in PHASES:
-                for _ in range(phase.ticks):
-                    tick = time.monotonic()
+            def drive(phase):
+                nonlocal commanded, peak
+                tick = self._now()
+                if self.follow_cube:
+                    commanded = list(lead_toward(commanded, self.measured, phase.joints))
+                else:
                     commanded = list(step_toward(self.measured or commanded, phase.joints))
-                    self._publish_command(commanded, phase.twist)
-                    while time.monotonic() - tick < period:
-                        self._spin_once(0.02)
-                    peak = max(peak, joint_motion_rad(origin, self.measured))
+                self._publish_command(commanded, phase.twist)
+                while self._now() - tick < period:
+                    self._spin_once(0.02)
+                peak = max(peak, joint_motion_rad(origin, self.measured))
+
+            for index, phase in enumerate(phases):
+                for _ in range(phase.ticks):
+                    drive(phase)
+                last_of_move = (
+                    index + 1 == len(phases) or phases[index + 1].name != phase.name
+                )
+                if self.follow_cube and last_of_move:
+                    # Finish this move before starting the next one.
+                    for _ in range(40):
+                        if arm_settled(self.measured, phase.joints):
+                            break
+                        drive(phase)
             forwarded = self.gated_arm > 0 and self.gated_base > 0
             return forwarded, peak > MIN_JOINT_MOTION_RAD
 
@@ -169,13 +260,26 @@ def main(args=None) -> int:
                 message = cleared.message if cleared is not None else "no response"
                 self.get_logger().error(f"/ohho/estop_reset failed: {message}")
                 return 1
+            if self.follow_cube and not self._wait_until(90.0, lambda: self.sim_time is not None):
+                self.get_logger().error("/clock was not ready")
+                return 1
             for index in range(self.episodes):
+                phases = PHASES
+                if self.follow_cube:
+                    self._scene()
+                    self._reset_scene(self.seed + index)
+                    cube, bin_pose, robot = self._scene()
+                    try:
+                        phases = cube_phases(cube, bin_pose, robot)
+                    except ValueError as exc:
+                        self.get_logger().error(f"episode {index} skipped: {exc}")
+                        continue
                 started = self._call(self.start)
                 if started is None or not started.success:
                     message = started.message if started is not None else "no response"
                     self.get_logger().error(f"record start failed: {message}")
                     return 1
-                forwarded, moved = self._run_episode()
+                forwarded, moved = self._run_episode(phases)
                 if not forwarded or not moved:
                     self._call(self.discard)
                     if not forwarded:
@@ -188,7 +292,22 @@ def main(args=None) -> int:
                             "/arm/joint_states did not move during the episode"
                         )
                     return 1
-                stopped = self._call(self.stop)
+                if self.follow_cube:
+                    after, bin_after, _ = self._scene()
+                    landed = cube_in_bin(after, bin_after)
+                    print(
+                        f"PICK_RESULT episode={index} seed={self.seed + index} "
+                        f"success={landed} cube_start={[round(v, 3) for v in cube[:3]]} "
+                        f"cube_end={[round(v, 3) for v in after[:3]]} "
+                        f"bin={[round(v, 3) for v in bin_after[:3]]}",
+                        flush=True,
+                    )
+                    if not landed:
+                        # Only successful demonstrations are kept for training.
+                        self._call(self.discard)
+                        continue
+                # Stopping writes the videos, which takes minutes without a GPU.
+                stopped = self._call(self.stop, timeout=600.0)
                 if stopped is None or not stopped.success:
                     message = stopped.message if stopped is not None else "no response"
                     self.get_logger().error(f"record stop failed: {message}")
@@ -206,7 +325,7 @@ def main(args=None) -> int:
                 f"human_vr=false seed={self.seed}",
                 flush=True,
             )
-            return 0
+            return 0 if self.saved or not self.follow_cube else 1
 
     rclpy.init(args=args)
     node = ScriptedHeadset()

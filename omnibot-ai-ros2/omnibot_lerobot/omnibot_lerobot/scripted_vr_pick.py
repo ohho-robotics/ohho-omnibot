@@ -16,7 +16,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import json
+import math
 import os
+import re
 from pathlib import Path
 import sys
 from typing import Iterator
@@ -83,6 +85,105 @@ PHASES = (
     Phase("release", 12, (-0.45, 0.90, 1.00, -0.65, -0.10, 0.55), (0.0, 0.0, 0.0)),
     Phase("retreat", 15, (0.00, 0.20, 0.15, 0.00, 0.00, 0.55), (0.0, 0.0, 0.0)),
 )
+
+GRIPPER_OPEN = 0.7
+# Just inside contact with a 4 cm cube. The sim joint is position driven, so
+# closing further forces the cube through the fixed finger.
+GRIPPER_CLOSED = 0.28
+CARRY_Z = 0.36
+# Fingertips reach 2.5 cm below the grasp point; keep them off the table.
+GRASP_LIFT_M = 0.01
+
+
+def cube_phases(cube, bin_pose, robot) -> tuple[Phase, ...]:
+    """Pick the cube where it is and drop it in the bin where it is.
+
+    ``cube`` and ``bin_pose`` are world (x, y, z, yaw); ``robot`` is world
+    (x, y, yaw) of base_footprint. Raises ValueError when out of reach.
+    """
+    from omnibot_lerobot import so101_reach
+
+    cos_r, sin_r = math.cos(robot[2]), math.sin(robot[2])
+
+    def local(pose, z):
+        dx, dy = pose[0] - robot[0], pose[1] - robot[1]
+        return (cos_r * dx + sin_r * dy, -sin_r * dx + cos_r * dy, z)
+
+    phases: list[Phase] = []
+    last = None
+    point = None
+
+    def move(name, target, yaw, grip, steps=1, ticks=3):
+        nonlocal last, point
+        start = point if point is not None and steps > 1 else target
+        for i in range(1, steps + 1):
+            mid = tuple(a + (b - a) * i / steps for a, b in zip(start, target))
+            joints = so101_reach.solve(mid, yaw, seed=last)
+            if joints is None:
+                raise ValueError(f"{name}: cannot reach {tuple(round(v, 3) for v in mid)}")
+            last = joints
+            phases.append(Phase(name, ticks, (*joints, grip), (0.0, 0.0, 0.0)))
+        point = target
+
+    def hold(name, ticks, grip):
+        phases.append(Phase(name, ticks, (*last, grip), (0.0, 0.0, 0.0)))
+
+    face = cube[3] - robot[2]
+    grasp = local(cube, cube[2] + GRASP_LIFT_M)
+    over_cube = local(cube, cube[2] + 0.10)
+    move("approach", over_cube, face, GRIPPER_OPEN, ticks=40)
+    move("reach", grasp, face, GRIPPER_OPEN, steps=8)
+    hold("reach", 8, GRIPPER_OPEN)
+    hold("grasp", 20, GRIPPER_CLOSED)
+    move("lift", local(cube, CARRY_Z), face, GRIPPER_CLOSED, steps=8)
+    move("carry", local(bin_pose, CARRY_Z), None, GRIPPER_CLOSED, steps=12)
+    move("place", local(bin_pose, bin_pose[2] + 0.10), None, GRIPPER_CLOSED, steps=8)
+    hold("place", 8, GRIPPER_CLOSED)
+    hold("release", 15, GRIPPER_OPEN)
+    move("retreat", local(bin_pose, CARRY_Z), None, GRIPPER_OPEN, steps=6)
+    phases.append(
+        Phase("retreat", 30, (0.0, 0.0, 0.0, 0.0, 0.0, GRIPPER_OPEN), (0.0, 0.0, 0.0))
+    )
+    return tuple(phases)
+
+
+def parse_world_poses(text: str) -> dict[str, tuple[float, float, float, float]]:
+    """Model name to (x, y, z, yaw) from ``gz topic -e .../pose/info``.
+
+    Protobuf text omits zero fields. Only the first entry per name is kept.
+    """
+    poses: dict[str, tuple[float, float, float, float]] = {}
+    for block in re.split(r"^pose \{", text, flags=re.MULTILINE)[1:]:
+        name = re.search(r'name: "([^"]+)"', block)
+        if name is None or name.group(1) in poses:
+            continue
+        values = {}
+        for group in ("position", "orientation"):
+            body = re.search(group + r" \{([^}]*)\}", block)
+            values[group] = {
+                key: float(value)
+                for key, value in re.findall(r"(\w): (\S+)", body.group(1) if body else "")
+            }
+        p, q = values["position"], values["orientation"]
+        x, y, z, w = (q.get(k, 0.0) for k in ("x", "y", "z", "w"))
+        yaw = math.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
+        poses[name.group(1)] = (p.get("x", 0.0), p.get("y", 0.0), p.get("z", 0.0), yaw)
+    return poses
+
+
+def cube_in_bin(cube, bin_pose) -> bool:
+    """Same limits as scripts/eval_pick_place.cube_in_bin, in the bin's frame."""
+    dx, dy = cube[0] - bin_pose[0], cube[1] - bin_pose[1]
+    yaw = bin_pose[3] if len(bin_pose) > 3 else 0.0
+    along = math.cos(yaw) * dx + math.sin(yaw) * dy
+    across = -math.sin(yaw) * dx + math.cos(yaw) * dy
+    # Bin 0.18 x 0.16 x 0.08 m, 8 mm walls, 4 cm cube.
+    return (
+        abs(along) <= 0.062
+        and abs(across) <= 0.052
+        and bin_pose[2] + 0.015 <= cube[2] <= bin_pose[2] + 0.07
+    )
+
 
 EPISODE_TICKS = sum(phase.ticks for phase in PHASES)
 EPISODE_SECONDS = EPISODE_TICKS / RATE_HZ
@@ -184,6 +285,25 @@ def step_toward(current, target, max_step: float = MAX_JOINT_STEP_RAD) -> tuple[
             delta = -limit
         stepped.append(float(cur) + delta)
     return tuple(stepped)
+
+
+# How far a command may run ahead of the measured joint. Stepping from the
+# measured pose alone left the sim arm far behind its targets.
+MAX_LEAD_RAD = 0.4
+SETTLED_RAD = 0.03
+
+
+def lead_toward(commanded, measured, target) -> tuple[float, ...]:
+    """Step the last command toward ``target``, staying near ``measured``."""
+    return tuple(
+        min(max(value, at - MAX_LEAD_RAD), at + MAX_LEAD_RAD)
+        for value, at in zip(step_toward(commanded, target), measured)
+    )
+
+
+def arm_settled(measured, target) -> bool:
+    """True when the five arm joints are on target. The gripper may stall."""
+    return max(abs(a - b) for a, b in zip(measured[:5], target[:5])) < SETTLED_RAD
 
 
 def iter_open_loop(initial_joints, rate_hz: float = RATE_HZ) -> Iterator[HeadsetSample]:

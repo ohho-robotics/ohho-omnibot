@@ -299,3 +299,63 @@ def test_reject_report_uses_the_quality_filter(tmp_path):
     payload = json.loads((tmp_path / "meta" / "filter_results.json").read_text(encoding="utf-8"))
     assert payload["rejected"] == [0]
     assert os.path.isfile(tmp_path / "meta" / "filter_results.json")
+
+
+def test_cube_phases_follow_the_cube():
+    import math
+
+    from omnibot_lerobot import so101_reach
+    from omnibot_lerobot.scripted_vr_pick import cube_phases
+
+    robot = (0.2, 1.6575, -math.pi / 2)
+    bin_pose = (0.35, 1.30, 0.17, 0.0)
+    for cube in ((-0.01, 1.27, 0.19, -0.4), (0.09, 1.33, 0.19, 0.4)):
+        phases = cube_phases(cube, bin_pose, robot)
+        grasp = next(phase for phase in phases if phase.name == "grasp")
+        point = so101_reach.grasp_point(grasp.joints[:5])
+        # World cube position seen from a base that faces -Y.
+        expected = (robot[1] - cube[1], cube[0] - robot[0], cube[2] + 0.01)
+        assert math.dist(point, expected) < 0.008
+
+
+def test_cube_phases_refuse_an_unreachable_cube():
+    import math
+
+    import pytest
+
+    from omnibot_lerobot.scripted_vr_pick import cube_phases
+
+    with pytest.raises(ValueError):
+        cube_phases((0.0, 1.0, 0.75, 0.0), (0.35, 1.3, 0.17, 0.0), (0.2, 1.6575, -math.pi / 2))
+
+
+def test_parse_world_poses_reads_position_and_yaw():
+    from omnibot_lerobot.scripted_vr_pick import parse_world_poses
+
+    text = (
+        'pose {\n  name: "pick_place_cube"\n  position {\n    x: 0.5\n  }\n'
+        "  orientation {\n    z: 0.7071068\n    w: 0.7071068\n  }\n}\n"
+    )
+    x, y, z, yaw = parse_world_poses(text)["pick_place_cube"]
+    assert (x, y, z) == (0.5, 0.0, 0.0)
+    assert abs(yaw - 1.5708) < 1e-3
+
+
+def test_cube_in_bin_uses_the_bin_frame():
+    from omnibot_lerobot.scripted_vr_pick import cube_in_bin
+
+    bin_pose = (0.35, 1.30, 0.17, 0.0)
+    assert cube_in_bin((0.36, 1.31, 0.198), bin_pose)
+    assert not cube_in_bin((0.45, 1.30, 0.198), bin_pose)
+    assert not cube_in_bin((0.35, 1.30, 0.28), bin_pose)
+
+
+def test_path_demo_graph_is_navigation_only():
+    from pathlib import Path
+
+    from omnibot_lerobot.sim_mission_runner import load_graph
+
+    graph = load_graph(Path(__file__).parents[1] / "config" / "path_demo_kitchen_table_desk.json")
+    tasks = graph["subtasks"]
+    assert [task["backend"] for task in tasks] == ["nav2"] * 3
+    assert tasks[-1]["params"] == {"waypoint": "desk"}

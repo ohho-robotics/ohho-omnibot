@@ -25,8 +25,9 @@ from launch.actions import (
 )
 from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
 
 from omnibot_lerobot.scripted_vr_pick import isolation_failure
@@ -58,11 +59,18 @@ def generate_launch_description():
             "vr": "true",
             "pick_place": LaunchConfiguration("pick_place"),
             "pick_place_seed": seed,
+            "pick_place_layout": LaunchConfiguration("pick_place_layout"),
             "cmd_vel_from_mux": "true",
             "spawn_x": "0.20",
             "spawn_y": "1.6575",
             "spawn_yaw": "-1.5707963267948966",
         }.items(),
+    )
+
+    # The low scene records on sim time, so frames stay 10 Hz when Gazebo is slow.
+    sim_clock = ParameterValue(
+        PythonExpression(["'", LaunchConfiguration("pick_place_layout"), "' == 'low'"]),
+        value_type=bool,
     )
 
     safety = Node(
@@ -101,9 +109,10 @@ def generate_launch_description():
                 "output_dir": output_dir,
                 "repo_id": "local/omnibot-sim-vr-pick",
                 "record_hz": 10.0,
-                "episode_timeout_s": 30.0,
+                # Wall-clock. A slow sim must not auto-save an unscored attempt.
+                "episode_timeout_s": 3600.0,
                 "vr_action_prefer": "teleop",
-                "use_sim_time": False,
+                "use_sim_time": sim_clock,
             }
         ],
     )
@@ -117,6 +126,8 @@ def generate_launch_description():
                 "episodes": episodes,
                 "dataset_dir": output_dir,
                 "pick_place_seed": seed,
+                "follow_cube": sim_clock,
+                "world": LaunchConfiguration("world"),
                 "use_sim_time": False,
             }
         ],
@@ -137,6 +148,11 @@ def generate_launch_description():
                 description="Spawn the table, cube, and bin. Passed through to sim.launch.py.",
             ),
             DeclareLaunchArgument("pick_place_seed", default_value="237"),
+            DeclareLaunchArgument(
+                "pick_place_layout",
+                default_value="standard",
+                description="low: reachable platform, and the pick follows the cube.",
+            ),
             DeclareLaunchArgument("episodes", default_value="3"),
             DeclareLaunchArgument(
                 "output_dir",
