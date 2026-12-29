@@ -34,10 +34,19 @@
        omnibot_rl must hold the same values. -->
   <group_state name="carry" group="arm">
     <joint name="arm_shoulder_pan" value="0"/>
-    <joint name="arm_shoulder_lift" value="-1.2"/>
+    <joint name="arm_shoulder_lift" value="-1.4"/>
     <joint name="arm_elbow_flex" value="1.2"/>
-    <joint name="arm_wrist_flex" value="0.9"/>
+    <joint name="arm_wrist_flex" value="0.6"/>
     <joint name="arm_wrist_roll" value="0"/>
+  </group_state>
+  <!-- Folded with the gripper level, to drive with a cup.
+       arm_stream_gate.CARRY_LEVEL_POSE must hold the same values. -->
+  <group_state name="carry_level" group="arm">
+    <joint name="arm_shoulder_pan" value="-0.077"/>
+    <joint name="arm_shoulder_lift" value="-1.523"/>
+    <joint name="arm_elbow_flex" value="0.713"/>
+    <joint name="arm_wrist_flex" value="0.81"/>
+    <joint name="arm_wrist_roll" value="-1.522"/>
   </group_state>
   <group_state name="gripper_open" group="gripper">
     <joint name="arm_gripper" value="0.8"/>

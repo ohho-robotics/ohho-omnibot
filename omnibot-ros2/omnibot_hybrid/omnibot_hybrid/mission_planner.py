@@ -45,8 +45,11 @@ Subscribed topics
   /ohho/control/state std_msgs/String — while a person holds control,
                                        /mission/command is ignored
   /ohho/control/grant std_msgs/String — missions from the person in control
+  /ohho/autonomy/state std_msgs/String — while the Autonomy manager has a task,
+                                       missions and cancels are left to it
 """
 
+import json
 import math
 import os
 import threading
@@ -135,6 +138,9 @@ class MissionPlanner(Node):
         self._phase_deadline: float = 0.0  # wall-clock deadline for current phase
         self._stop = StopLatch()
         self._control = ControlLock()
+        # The Autonomy manager (omnibot_autonomy) shares /mission/command and
+        # /mission/cancel. While it runs a task this node leaves the robot alone.
+        self._autonomy_active = False
         self._nav_goal_handle = None
         # Bumped when a Nav2 goal is sent or dropped, so a late response or
         # result from a dropped goal cannot start the next phase.
@@ -197,6 +203,18 @@ class MissionPlanner(Node):
             TOPIC_CONTROL_GRANT,
             self._on_grant,
             10,
+            callback_group=self._cb_group,
+        )
+
+        self.create_subscription(
+            String,
+            "/ohho/autonomy/state",
+            self._on_autonomy_state,
+            QoSProfile(
+                depth=1,
+                reliability=ReliabilityPolicy.RELIABLE,
+                durability=DurabilityPolicy.TRANSIENT_LOCAL,
+            ),
             callback_group=self._cb_group,
         )
 
@@ -293,6 +311,26 @@ class MissionPlanner(Node):
 
     # ── Subscriber callbacks ──────────────────────────────────────────────────
 
+    def _on_autonomy_state(self, msg: String) -> None:
+        try:
+            state = json.loads(msg.data).get("state")
+        except (ValueError, AttributeError):
+            return
+        active = state in ("running", "paused")
+        if active and not self._autonomy_active and self._mission is not None:
+            # Two planners must not drive at once. The manager sets the modes.
+            self.get_logger().warn("Mission dropped: the Autonomy manager took over.")
+            self._clear_mission()
+            self._cancel_nav2_goal()
+            self._publish_status()
+        self._autonomy_active = active
+
+    def _autonomy_has_robot(self) -> bool:
+        # A manager that died cannot report the end of its task.
+        return self._autonomy_active and bool(
+            self.count_publishers("/ohho/autonomy/state")
+        )
+
     def _on_grant(self, msg: String) -> None:
         mission = parse_grant(msg.data).get("mission")
         if mission is not None:
@@ -305,6 +343,11 @@ class MissionPlanner(Node):
         self._accept_command(msg.data)
 
     def _accept_command(self, text: str) -> None:
+        if text.split(maxsplit=1)[:1] == ["autonomy"]:
+            return  # For the Autonomy manager.
+        if self._autonomy_has_robot():
+            self.get_logger().warn("Mission refused: the Autonomy manager has a task.")
+            return
         if self._stop.latched:
             self.get_logger().warn(
                 "Mission refused: emergency stop is latched. "
@@ -334,6 +377,8 @@ class MissionPlanner(Node):
         self._execute_mission()
 
     def _on_cancel(self, _msg: String) -> None:
+        if self._autonomy_has_robot():
+            return  # Nothing runs here. The Autonomy manager ends its own task.
         self.get_logger().info(f'Mission cancelled (was phase="{self._phase}").')
         self._clear_mission()
         self._cancel_nav2_goal()

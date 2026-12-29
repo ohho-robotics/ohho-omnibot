@@ -21,6 +21,7 @@ No control method moves the robot after an emergency stop until `/ohho/estop_res
 - **Muxes.** The stop puts the mode back to `teleop`, and autonomous modes are refused until the reset. After the reset a person has to select the mode again.
 - **`mission_planner`.** The stop ends the mission, cancels every Nav2 goal, disables the policy, and refuses new missions until the reset.
 - **`yahboom_controller_node`.** The joystick reaches this node without a mux, so it latches here too. Commands that arrive during the stop are dropped, and the sticks must return to idle after the reset.
+- **`autonomy_manager`.** The stop pauses the task. The reset does not resume it: a person switches the arm motors back on (`/arm/enable`) and resumes. See [autonomy.md](autonomy.md).
 - **Agent harness.** Goals that were waiting when the stop arrived are cancelled.
 
 To reset:
@@ -51,7 +52,7 @@ While the parts have separate modes, the arm limits the base. `cmd_vel_mux` publ
 | `slow` | Any other time | At most 0.10 m/s and 0.50 rad/s, in the same direction |
 | `free` | Both parts are hand-driven, or both follow `/control_mode` | The usual limits |
 
-If only one mux received a mode message, the modes differ in fact and the same limits apply. The carry pose is the `carry` state in [`mecanum_bot.srdf`](../omnibot-ros2/omnibot_moveit_config/config/mecanum_bot.srdf), within 0.15 rad per joint. The gripper may be in any position.
+If only one mux received a mode message, the modes differ in fact and the same limits apply. The carry poses are the `carry` and `carry_level` states in [`mecanum_bot.srdf`](../omnibot-ros2/omnibot_moveit_config/config/mecanum_bot.srdf), within 0.15 rad per joint. `carry_level` keeps an upright cup level. In both, the fingers stay above the lidar beam. The gripper may be in any position.
 
 MoveIt moves the arm only in arm mode `moveit`. `moveit_arm_gate` serves MoveIt's trajectory actions and streams them on `/arm/joint_commands/moveit` through `arm_cmd_mux`. A mode change or a stop ends the running trajectory, and it does not resume.
 

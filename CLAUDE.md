@@ -10,6 +10,7 @@ Canonical names for code, launch files, and docs. **Do not** use legacy `smolvla
 | OpenVLA base policy | `omnibot_vla` | `vla_node` | `vla_node` | Publishes `/cmd_vel/vla` |
 | Arm command mux | `omnibot_rl` | `arm_cmd_mux` | `arm_cmd_mux` | Modes below |
 | Base command mux | `omnibot_hybrid` | `cmd_vel_mux` | `cmd_vel_mux` | `/control_mode` gating |
+| Autonomy manager | `omnibot_autonomy` | `autonomy_manager` | `autonomy_manager` | Runs a task on base and arm, picks the method. See [docs/autonomy.md](docs/autonomy.md) |
 | MoveIt arm gate | `omnibot_rl` | `moveit_arm_gate` | `moveit_arm_gate` | MoveIt → `/arm/joint_commands/moveit` → arm mux |
 | BEV stitcher | `omnibot_lerobot` or `ros2_bev_stitcher` | `bev_stitcher_node` | `bev_stitcher_node` | Required for `policy_node` |
 

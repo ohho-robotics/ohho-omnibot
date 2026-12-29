@@ -45,14 +45,25 @@ ARM_CONTROL_MODES = (TELEOP_SOURCE, "policy", "rl_arm", MOVEIT_SOURCE, HOLD_MODE
 # The arm folded over the top plate. The base may move only slowly, and only
 # here while the arm works. Same values as the "carry" state in
 # omnibot_moveit_config/config/mecanum_bot.srdf. The gripper is free, so the
-# robot can carry something.
+# robot can carry something. The fingers stay above the lidar beam (32 cm above
+# the floor), or Nav2 would see an obstacle that moves with the robot.
 CARRY_POSE = {
     "arm_shoulder_pan": 0.0,
-    "arm_shoulder_lift": -1.2,
+    "arm_shoulder_lift": -1.4,
     "arm_elbow_flex": 1.2,
-    "arm_wrist_flex": 0.9,
+    "arm_wrist_flex": 0.6,
     "arm_wrist_roll": 0.0,
 }
+# Folded as well, with the gripper level and the fingers to the sides, so a cup
+# stays upright. Same values as the "carry_level" state.
+CARRY_LEVEL_POSE = {
+    "arm_shoulder_pan": -0.077,
+    "arm_shoulder_lift": -1.523,
+    "arm_elbow_flex": 0.713,
+    "arm_wrist_flex": 0.81,
+    "arm_wrist_roll": -1.522,
+}
+CARRY_POSES = (CARRY_POSE, CARRY_LEVEL_POSE)
 CARRY_TOLERANCE_RAD = 0.15
 # A command this recent means the arm is working.
 WORKING_WINDOW_S = 0.5
@@ -143,9 +154,12 @@ class ArmStreamGate:
         if not all(name in measured for name in CARRY_POSE):
             return
         # A NaN reading compares false, so it is never "in carry".
-        self._carry = all(
-            math.fabs(measured[name] - target) <= CARRY_TOLERANCE_RAD
-            for name, target in CARRY_POSE.items()
+        self._carry = any(
+            all(
+                math.fabs(measured[name] - target) <= CARRY_TOLERANCE_RAD
+                for name, target in pose.items()
+            )
+            for pose in CARRY_POSES
         )
         self._joints_at = float(now)
 
@@ -155,7 +169,7 @@ class ArmStreamGate:
         return last is not None and float(now) - last < WORKING_WINDOW_S
 
     def in_carry(self, now):
-        """True when fresh feedback puts the arm in its carry pose."""
+        """True when fresh feedback puts the arm in a carry pose."""
         at = self._joints_at
         return (
             self._carry and at is not None and float(now) - at < JOINT_STATE_TIMEOUT_S

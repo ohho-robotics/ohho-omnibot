@@ -18,6 +18,8 @@ actions and streams them as ordinary joint commands instead.
     /arm/control_mode/active     ← a goal is refused, or a running one aborted,
                                    when the arm mode is not "moveit"
     /arm/joint_states            ← measured joints
+    /arm/joint_commands/out      ← what the gripper was last told, by any method,
+                                   so a new goal does not loosen its grip
     /emergency_stop, /ohho/safety/state ← a stop aborts the running goal
 
 When a goal ends for any reason this node goes silent, and the arm driver holds
@@ -34,7 +36,7 @@ from omnibot_rl.arm_stream_gate import (
     TOPIC_JOINT_COMMANDS_MOVEIT,
 )
 from omnibot_rl.stop_latch import TOPIC_SAFETY_STATE, StopLatch
-from omnibot_rl.trajectory_player import TrajectoryError, TrajectoryPlayer
+from omnibot_rl.trajectory_player import TrajectoryError, TrajectoryPlayer, keep_grip
 
 import rclpy
 from control_msgs.action import FollowJointTrajectory, ParallelGripperCommand
@@ -83,6 +85,7 @@ class MoveItArmGate(Node):
         self._measured = {}
         self._measured_at = 0.0
         self._target = {}
+        self._gripper_told = None
         self._busy = set()
 
         group = ReentrantCallbackGroup()
@@ -94,6 +97,7 @@ class MoveItArmGate(Node):
         for msg_type, topic, callback, qos in (
             (String, "/arm/control_mode/active", self._mode_cb, 10),
             (JointState, "/arm/joint_states", self._joint_cb, 10),
+            (JointState, "/arm/joint_commands/out", self._out_cb, 10),
             (Bool, "/emergency_stop", self._estop_cb, 10),
             (String, TOPIC_SAFETY_STATE, self._safety_cb, latched),
         ):
@@ -138,6 +142,11 @@ class MoveItArmGate(Node):
         if all(name in measured for name in ALL_JOINTS):
             self._measured = measured
             self._measured_at = time.monotonic()
+
+    def _out_cb(self, msg: JointState) -> None:
+        for name, position in zip(msg.name, msg.position):
+            if name in (GRIPPER, "gripper"):
+                self._gripper_told = float(position)
 
     def _estop_cb(self, msg: Bool) -> None:
         self._stop.on_emergency_stop(bool(msg.data))
@@ -290,13 +299,18 @@ class MoveItArmGate(Node):
 
         The arm driver reads a missing joint as zero, so every command must
         name all six. A joint that still sits near its last target keeps that
-        target, so it does not sag a little with every goal.
+        target, so it does not sag a little with every goal. A gripper that was
+        told to close further than it could keeps pressing.
         """
         with self._lock:
             for name in ALL_JOINTS:
                 measured = self._measured[name]
                 kept = self._target.get(name, measured)
-                near = abs(kept - measured) <= GOAL_TOLERANCE_RAD
+                if name == GRIPPER and self._gripper_told is not None:
+                    kept = keep_grip(self._gripper_told, measured)
+                    near = True
+                else:
+                    near = abs(kept - measured) <= GOAL_TOLERANCE_RAD
                 if not self._busy_joint(name, moving):
                     self._target[name] = kept if near else measured
 

@@ -34,12 +34,14 @@ from omnibot_hybrid.stream_gate import (  # noqa: E402
 )
 from omnibot_rl.arm_stream_gate import (  # noqa: E402
     ARM_CONTROL_MODES,
+    CARRY_LEVEL_POSE,
     CARRY_POSE,
     ArmStreamGate,
 )
 from omnibot_rl.trajectory_player import (  # noqa: E402
     TrajectoryError,
     TrajectoryPlayer,
+    keep_grip,
 )
 
 EXTENDED = dict.fromkeys(CARRY_POSE, 0.0)
@@ -208,14 +210,26 @@ def test_slow_keeps_the_direction_and_both_ceilings():
     assert gate.slow(0.05, 0.0, 0.1) == (0.05, 0.0, 0.1)
 
 
-def test_carry_pose_matches_the_moveit_named_pose():
+def test_a_level_gripper_is_a_carry_pose_too_and_halfway_is_not():
+    gate = ArmStreamGate()
+    gate.note_joint_state(CARRY_LEVEL_POSE.keys(), CARRY_LEVEL_POSE.values(), 1.0)
+    assert gate.in_carry(1.1) is True
+    middle = [(CARRY_POSE[n] + CARRY_LEVEL_POSE[n]) / 2 for n in CARRY_POSE]
+    gate.note_joint_state(CARRY_POSE.keys(), middle, 1.2)
+    assert gate.in_carry(1.3) is False
+
+
+@pytest.mark.parametrize(
+    ("name", "pose"), [("carry", CARRY_POSE), ("carry_level", CARRY_LEVEL_POSE)]
+)
+def test_carry_poses_match_the_moveit_named_poses(name, pose):
     body = re.search(
-        r'<group_state name="carry" group="arm">(.*?)</group_state>',
+        rf'<group_state name="{name}" group="arm">(.*?)</group_state>',
         SRDF.read_text(encoding="utf-8"),
         re.DOTALL,
     ).group(1)
     found = re.findall(r'<joint name="([^"]+)" value="([^"]+)"', body)
-    assert {name: float(value) for name, value in found} == CARRY_POSE
+    assert {name: float(value) for name, value in found} == pose
 
 
 def test_stop_ends_separate_modes_and_refuses_new_ones():
@@ -304,7 +318,7 @@ def test_silence_frees_control_but_commands_keep_it(desk):
         {"joints": {"arm_gripper": "open"}},
         {"mode": 3},
         {"arm": ""},
-        {"mission": "x" * 600},
+        {"mission": "x" * 20001},
     ],
 )
 def test_a_bad_field_rejects_the_whole_command(desk, fields):
@@ -381,3 +395,10 @@ def test_player_matches_velocities_at_the_points():
 def test_player_refuses_unsafe_trajectories(names, points):
     with pytest.raises(TrajectoryError):
         TrajectoryPlayer(names, points)
+
+
+def test_a_new_arm_goal_does_not_loosen_the_grip():
+    # Told to close to -0.1 rad, stopped at 0.15 rad by an object.
+    assert keep_grip(-0.1, 0.15) == pytest.approx(0.05)
+    # Not held up by anything: the target stays what it was.
+    assert keep_grip(0.8, 0.79) == pytest.approx(0.8)

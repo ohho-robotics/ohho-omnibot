@@ -241,6 +241,7 @@ def _launch_sim(context, *args, **kwargs):
                 f" controllers_file:={controllers}",
                 # Sim plant only. The xacro default stays the STS3215 rating.
                 " gz_arm_effort:=10",
+                " gz_gripper_effort:=0.8",
             ]
         ),
         value_type=str,

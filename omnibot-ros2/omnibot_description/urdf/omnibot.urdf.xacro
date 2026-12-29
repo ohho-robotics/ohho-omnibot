@@ -641,6 +641,10 @@
          JointPositionController. Position stops and velocity stay at the
          STS3215 rating. -->
     <xacro:arg name="gz_arm_effort" default="${sts3215_effort}"/>
+    <!-- The gripper has its own limit. With the extra arm effort above, the
+         jaw forces a cup out of the fingers in simulation instead of
+         stopping on it. sim.launch.py passes 0.8, which grips and lifts one. -->
+    <xacro:arg name="gz_gripper_effort" default="${sts3215_effort}"/>
 
     <!-- Pedestal envelope copied by apriltag_mounts.Chassis for tag
          clearance. The arm visuals are STLs now; these are not mesh bounds.
@@ -804,6 +808,13 @@
             <origin xyz="0 0 -0.015" rpy="0 0 0"/>
             <geometry><box size="0.060 0.040 0.055"/></geometry>
         </collision>
+        <!-- Fixed finger. Without it an object passes through the finger, so
+             nothing can be gripped in simulation. Its inner face slants as
+             on the mesh, from x = -0.0083 at the tip to -0.0133. -->
+        <collision>
+            <origin xyz="-0.0206 0 -0.0700" rpy="0 -0.111 0"/>
+            <geometry><box size="0.018 0.016 0.066"/></geometry>
+        </collision>
         <inertial>
             <origin xyz="0.000213627 0.000245138 -0.025187" rpy="0 0 0"/>
             <mass value="0.087"/>
@@ -840,8 +851,10 @@
     <link name="arm_moving_jaw_link">
         <xacro:so101_visual stl="moving_jaw_so101_v1.stl" xyz="-5.55112e-17 -5.55112e-17 0.0189" rpy="9.53145e-17 6.93889e-18 1.24077e-24" material="arm_white"/>
         <collision>
-            <origin xyz="0 -0.030 0.019" rpy="0 0 0"/>
-            <geometry><box size="0.018 0.010 0.050"/></geometry>
+            <!-- The finger from the hinge to the tip. Its inner face is at
+                 x = -0.0083, as on the mesh. -->
+            <origin xyz="-0.0013 -0.0460 0.0189" rpy="0 0 0"/>
+            <geometry><box size="0.014 0.070 0.016"/></geometry>
         </collision>
         <inertial>
             <origin xyz="-0.00157495 -0.0300244 0.0192755" rpy="0 0 0"/>
@@ -857,7 +870,7 @@
         <parent link="arm_gripper_link"/>
         <child link="arm_moving_jaw_link"/>
         <axis xyz="0 0 1"/>
-        <limit effort="$(arg gz_arm_effort)" velocity="${sts3215_velocity}" lower="-0.174533" upper="1.74533"/>
+        <limit effort="$(arg gz_gripper_effort)" velocity="${sts3215_velocity}" lower="-0.174533" upper="1.74533"/>
         <dynamics damping="4.0" friction="0.5"/>
     </joint>
 

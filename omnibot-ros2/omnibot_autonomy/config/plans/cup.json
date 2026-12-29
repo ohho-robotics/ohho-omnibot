@@ -1,0 +1,178 @@
+{
+  "schema": "ohho.taskgraph/v1",
+  "subtasks": [
+    {
+      "id": "tuck-in",
+      "depends_on": [],
+      "backend": "moveit_arm",
+      "params": {
+        "title": "Fold the arm",
+        "action": "pose",
+        "pose": "carry"
+      },
+      "preconditions": [],
+      "success_check": "The measured joints are in the carry pose."
+    },
+    {
+      "id": "drive-kitchen",
+      "depends_on": [
+        "tuck-in"
+      ],
+      "backend": "nav2",
+      "params": {
+        "title": "Drive to the kitchen",
+        "x": -1.7,
+        "y": 0.7,
+        "yaw": 3.141592653589793,
+        "label": "kitchen stand",
+        "methods": [
+          "nav2",
+          "rl_nav"
+        ],
+        "line_up": {
+          "x": -2.3,
+          "y": 0.7,
+          "ahead": 0.4,
+          "track": true
+        }
+      },
+      "preconditions": [
+        "The apartment map is loaded and Nav2 is active."
+      ],
+      "success_check": "The robot stands in front of the cup."
+    },
+    {
+      "id": "pick-cup",
+      "depends_on": [
+        "drive-kitchen"
+      ],
+      "backend": "vla",
+      "params": {
+        "title": "Pick up the cup",
+        "action": "pick",
+        "task": "pick up the cup",
+        "methods": [
+          "policy",
+          "moveit"
+        ],
+        "object": {
+          "name": "cup",
+          "x": -2.3,
+          "y": 0.7,
+          "width": 0.03,
+          "height": 0.07
+        },
+        "surface": {
+          "x": -2.32,
+          "y": 0.7,
+          "yaw": 0.0,
+          "top": 0.28,
+          "size_x": 0.2,
+          "size_y": 0.36
+        }
+      },
+      "preconditions": [
+        "The cup stands on the kitchen stand."
+      ],
+      "success_check": "The fingers stopped before they closed, and the cup is off the stand."
+    },
+    {
+      "id": "keep-level",
+      "depends_on": [
+        "pick-cup"
+      ],
+      "backend": "moveit_arm",
+      "params": {
+        "title": "Keep the cup level",
+        "action": "keep",
+        "pose": "carry_level",
+        "holding": true,
+        "while": [
+          "drive-desk"
+        ]
+      },
+      "preconditions": [],
+      "success_check": "The arm stays in the level carry pose and the cup stays in the fingers."
+    },
+    {
+      "id": "drive-desk",
+      "depends_on": [
+        "pick-cup"
+      ],
+      "backend": "nav2",
+      "params": {
+        "title": "Drive to the desk",
+        "x": 2.55,
+        "y": -0.65,
+        "yaw": 1.5707963,
+        "label": "desk stand",
+        "methods": [
+          "nav2"
+        ],
+        "line_up": {
+          "x": 2.55,
+          "y": -0.05,
+          "ahead": 0.4
+        },
+        "back_off": 0.25
+      },
+      "preconditions": [],
+      "success_check": "The robot stands in front of the desk stand."
+    },
+    {
+      "id": "place-cup",
+      "depends_on": [
+        "drive-desk",
+        "keep-level"
+      ],
+      "backend": "vla",
+      "params": {
+        "title": "Put the cup on the desk",
+        "action": "place",
+        "task": "put the cup on the desk",
+        "methods": [
+          "policy",
+          "moveit"
+        ],
+        "object": {
+          "name": "cup",
+          "x": 2.55,
+          "y": -0.05,
+          "width": 0.03,
+          "height": 0.07
+        },
+        "surface": {
+          "x": 2.55,
+          "y": -0.03,
+          "yaw": 1.5707963,
+          "top": 0.28,
+          "size_x": 0.2,
+          "size_y": 0.36
+        }
+      },
+      "preconditions": [
+        "The cup is in the fingers."
+      ],
+      "success_check": "The fingers are open and the cup stands on the desk stand."
+    },
+    {
+      "id": "fold-arm",
+      "depends_on": [
+        "place-cup"
+      ],
+      "backend": "moveit_arm",
+      "params": {
+        "title": "Fold the arm",
+        "action": "pose",
+        "pose": "carry"
+      },
+      "preconditions": [],
+      "success_check": "The measured joints are in the carry pose."
+    }
+  ],
+  "router": {
+    "reason": "Fetch a cup from the kitchen stand and put it on the desk stand. Base and arm move together only while the arm is in a carry pose.",
+    "confidence": 1.0
+  },
+  "source": "manual"
+}

@@ -89,3 +89,14 @@ class TrajectoryPlayer:
             name: h00 * a + h10 * span * va + h01 * b + h11 * span * vb
             for name, a, va, b, vb in zip(self.names, p0, v0, p1, v1)
         }
+
+
+# How far past the measured fingers the command stays while they hold something.
+# The measured angle itself would press with no force and drop it.
+GRIP_SQUEEZE_RAD = 0.1
+
+
+def keep_grip(told, measured):
+    """Gripper target that goes on pressing as it was told to, but not harder."""
+    press = max(-GRIP_SQUEEZE_RAD, min(GRIP_SQUEEZE_RAD, told - measured))
+    return measured + press

@@ -107,3 +107,36 @@ def test_arm_phase_starts_only_after_nav2_arrives(planner, status, phase):
     respond(_future(handle))
     _result_callback(handle)(_future(SimpleNamespace(status=status)))
     assert planner._phase == phase
+
+
+def test_the_autonomy_manager_keeps_the_robot_while_it_has_a_task(planner):
+    planner.count_publishers = lambda _topic: 1
+    planner._on_autonomy_state(String(data='{"state": "paused"}'))
+    planner._on_command(String(data="navigate:kitchen"))
+    planner._on_cancel(String())
+    planner._nav_client.send_goal_async.assert_not_called()
+    planner._mode_pub.publish.assert_not_called()
+
+    planner._on_autonomy_state(String(data='{"state": "done"}'))
+    planner._on_command(String(data="autonomy start cup"))
+    assert planner._phase == "idle"
+    planner._on_command(String(data="navigate:kitchen"))
+    planner._nav_client.send_goal_async.assert_called_once()
+
+
+def test_an_autonomy_task_ends_a_mission_that_is_running(planner):
+    handle, respond = _start(planner)
+    respond(_future(handle))
+    planner._mode_pub.reset_mock()
+    planner._on_autonomy_state(String(data='{"state": "running"}'))
+    assert planner._phase == "idle"
+    assert planner._mission is None
+    handle.cancel_goal_async.assert_called_once()
+    planner._mode_pub.publish.assert_not_called()
+
+
+def test_missions_work_again_after_the_autonomy_manager_died(planner):
+    planner.count_publishers = lambda _topic: 0
+    planner._on_autonomy_state(String(data='{"state": "running"}'))
+    planner._on_command(String(data="navigate:kitchen"))
+    planner._nav_client.send_goal_async.assert_called_once()
