@@ -29,6 +29,9 @@ action_source:=vr (default is leader; leader behaviour is unchanged):
   required. This node never publishes a joint command or a base twist.
   Leader episodes still go through the ohho-os Recorder when it imports.
 
+A joint missing from an arm message keeps its last known value. Frames are
+skipped while a joint has no known value. It is never recorded as 0.0.
+
 This node does not publish arm joint commands. Headset and Android teleop
 publish /arm/joint_commands/teleop, which arm_cmd_mux forwards only in
 teleop when /emergency_stop is clear. Leader positions stay on
@@ -109,12 +112,13 @@ try:
         JOINT_NAMES,
         assemble_vr_sample,
         episode_metadata,
+        hold_missing_joints,
         normalize_action_source,
         normalize_control_mode,
         normalize_prefer,
         normalize_robot_kind,
-        positions_for_joints,
         twist_vector,
+        unknown_joints,
     )
 except ImportError:
     from record_session import RecordPhase, RecordSession, commit_stop
@@ -129,12 +133,13 @@ except ImportError:
         JOINT_NAMES,
         assemble_vr_sample,
         episode_metadata,
+        hold_missing_joints,
         normalize_action_source,
         normalize_control_mode,
         normalize_prefer,
         normalize_robot_kind,
-        positions_for_joints,
         twist_vector,
+        unknown_joints,
     )
 
 # ---------------------------------------------------------------------------
@@ -144,6 +149,9 @@ MAX_LINEAR = 0.2  # m/s safe recording speed
 MAX_ANGULAR = 1.0  # rad/s
 STATE_TOPIC = "/ohho/record/state"
 STATE_HZ = 2.0
+LEADER_TOPIC = "/arm/leader_states"
+FOLLOWER_TOPIC = "/arm/joint_states"
+ARM_WARN_PERIOD_S = 5.0
 
 
 class RecordState(Enum):
@@ -247,8 +255,11 @@ class TeleopRecorderNode(Node):
         self._mirror_session()
 
         # Sensor cache
-        self.leader_positions = np.zeros(len(JOINT_NAMES), dtype=np.float32)
-        self.follower_positions = np.zeros(len(JOINT_NAMES), dtype=np.float32)
+        # Arm poses are None until that topic publishes. After that, NaN marks a
+        # joint that has never been reported, and frames are skipped.
+        self.leader_positions = None
+        self.follower_positions = None
+        self._arm_warned_at: dict[str, float] = {}
         self.base_vel = np.zeros(3, dtype=np.float32)
         self.joy_axes = [0.0] * 8
         self.joy_buttons = [0] * 16
@@ -287,10 +298,10 @@ class TeleopRecorderNode(Node):
         # Subscribers
         # ------------------------------------------------------------------
         self.create_subscription(
-            JointState, "/arm/leader_states", self.leader_state_cb, 10
+            JointState, LEADER_TOPIC, self.leader_state_cb, 10
         )
         self.create_subscription(
-            JointState, "/arm/joint_states", self.follower_state_cb, 10
+            JointState, FOLLOWER_TOPIC, self.follower_state_cb, 10
         )
         self.create_subscription(Joy, "/joy", self.joy_cb, 10)
         self.create_subscription(
@@ -379,16 +390,45 @@ class TeleopRecorderNode(Node):
     # Subscribers
     # ------------------------------------------------------------------
 
+    def _warn_arm(self, text: str) -> None:
+        """Warn at most once per period for each text.
+
+        rclpy throttles by call site, so one topic would hide the other.
+        """
+        now = time.monotonic()
+        last = self._arm_warned_at.get(text)
+        if last is None or now - last >= ARM_WARN_PERIOD_S:
+            self._arm_warned_at[text] = now
+            self.get_logger().warn(text)
+
+    def _read_arm(self, msg: JointState, held, topic: str):
+        """Return the arm pose in msg. Missing joints keep their held value.
+
+        A message that cannot be used returns held.
+        """
+        pose, missing, error = hold_missing_joints(msg.name, msg.position, held)
+        if pose is None:
+            self._warn_arm(f"Ignored a message on {topic}: {error}.")
+            return held
+        if missing:
+            self._warn_arm(f"{topic} is missing {missing}. Holding the last known value.")
+        return pose
+
+    def _read_arm_state(self, msg: JointState, held, topic: str):
+        """Like _read_arm, but an unusable first message leaves the pose unknown."""
+        pose = self._read_arm(msg, held, topic)
+        if pose is None:
+            return np.full(len(JOINT_NAMES), np.nan, dtype=np.float32)
+        return pose
+
     def leader_state_cb(self, msg: JointState):
-        name_to_pos = dict(zip(msg.name, msg.position))
-        self.leader_positions = np.array(
-            [name_to_pos.get(n, 0.0) for n in JOINT_NAMES], dtype=np.float32
+        self.leader_positions = self._read_arm_state(
+            msg, self.leader_positions, LEADER_TOPIC
         )
 
     def follower_state_cb(self, msg: JointState):
-        name_to_pos = dict(zip(msg.name, msg.position))
-        self.follower_positions = np.array(
-            [name_to_pos.get(n, 0.0) for n in JOINT_NAMES], dtype=np.float32
+        self.follower_positions = self._read_arm_state(
+            msg, self.follower_positions, FOLLOWER_TOPIC
         )
 
     def odom_cb(self, msg: Odometry):
@@ -420,14 +460,12 @@ class TeleopRecorderNode(Node):
         )
 
     def _vr_arm_cb(self, msg: JointState) -> None:
-        positions = positions_for_joints(msg.name, msg.position)
-        if positions is not None:
-            self._arm_teleop = positions
+        self._arm_teleop = self._read_arm(
+            msg, self._arm_teleop, self.vr_arm_command_topic
+        )
 
     def _vr_arm_mux_cb(self, msg: JointState) -> None:
-        positions = positions_for_joints(msg.name, msg.position)
-        if positions is not None:
-            self._arm_mux = positions
+        self._arm_mux = self._read_arm(msg, self._arm_mux, self.vr_arm_mux_topic)
 
     def _vr_base_cb(self, msg) -> None:
         sample = twist_vector(msg.linear.x, msg.linear.y, msg.angular.z)
@@ -568,12 +606,12 @@ class TeleopRecorderNode(Node):
         base_vz = (
             float(self.joy_axes[3]) * MAX_ANGULAR if len(self.joy_axes) > 3 else 0.0
         )
-        arm_action = self.leader_positions.copy()
+        no_arm = np.zeros(len(JOINT_NAMES), dtype=np.float32)
+        arm_action = no_arm if self.leader_positions is None else self.leader_positions
+        arm_state = no_arm if self.follower_positions is None else self.follower_positions
         base_action = np.array([base_vx, base_vy, base_vz], dtype=np.float32)
         full_action = np.concatenate([arm_action, base_action])
-        full_state = np.concatenate(
-            [self.follower_positions.copy(), self.base_vel.copy()]
-        )
+        full_state = np.concatenate([arm_state, self.base_vel])
         return full_action, full_state
 
     def _vr_action_state(self):
@@ -601,6 +639,17 @@ class TeleopRecorderNode(Node):
             full_state = vr_sample.state
         else:
             full_action, full_state = self._leader_action_state()
+
+        skip = False
+        for label, vector in (("state", full_state), ("action", full_action)):
+            unknown = unknown_joints(vector[: len(JOINT_NAMES)])
+            if unknown:
+                skip = True
+                self._warn_arm(
+                    f"Skipping frames: no arm {label} received yet for {unknown}."
+                )
+        if skip:
+            return
 
         # Images (copy to avoid mutation)
         wrist_img = (

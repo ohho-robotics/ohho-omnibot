@@ -166,6 +166,53 @@ def positions_for_joints(
     return _finite_vector(resolved, len(ordered))
 
 
+def hold_missing_joints(
+    names: object,
+    positions: object,
+    held: np.ndarray | None,
+) -> tuple[np.ndarray | None, list[str], str]:
+    """Read an arm message without inventing a position for a missing joint.
+
+    Returns ``(pose, missing, error)``. A joint the message leaves out keeps
+    its value from ``held``, or NaN when it has never been known. It never
+    becomes 0.0, which is a real arm position. ``pose`` is None and ``error``
+    says why when the message cannot be used at all.
+
+    Short names (``shoulder_pan``) match the ``arm_`` prefix. A message with no
+    names must carry every joint, in ``JOINT_NAMES`` order.
+    """
+    labels = [str(item) for item in names]
+    values = [float(item) for item in positions]
+    if not labels:
+        if len(values) < ARM_DIM:
+            return None, [], f"{len(values)} unnamed positions for {ARM_DIM} joints"
+        labels, values = list(JOINT_NAMES), values[:ARM_DIM]
+    if len(labels) != len(values):
+        return None, [], f"{len(labels)} names but {len(values)} positions"
+    mapping = dict(zip(labels, values))
+    given = {}
+    for joint in JOINT_NAMES:
+        for label in (joint, joint.removeprefix("arm_")):
+            if label in mapping:
+                given[joint] = mapping[label]
+                break
+    if not given:
+        return None, [], f"no arm joint in {labels}"
+    bad = [joint for joint, value in given.items() if not np.isfinite(value)]
+    if bad:
+        return None, [], f"position is not finite for {bad}"
+    pose = np.full(ARM_DIM, np.nan, dtype=np.float32) if held is None else held.copy()
+    for index, joint in enumerate(JOINT_NAMES):
+        if joint in given:
+            pose[index] = given[joint]
+    return pose, [joint for joint in JOINT_NAMES if joint not in given], ""
+
+
+def unknown_joints(arm: np.ndarray) -> list[str]:
+    """Joints whose position has never been known (NaN)."""
+    return [joint for joint, value in zip(JOINT_NAMES, arm) if np.isnan(value)]
+
+
 def twist_vector(linear_x: object, linear_y: object, angular_z: object) -> np.ndarray | None:
     """Return ``[vx, vy, wz]`` or None when a component is not a finite number."""
     try:
