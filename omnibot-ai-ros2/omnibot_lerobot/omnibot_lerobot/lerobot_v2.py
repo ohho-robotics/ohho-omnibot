@@ -229,11 +229,13 @@ def append_episode(
     fps: int,
     episode_index: int,
     repo_id: str = "local/mobile_manipulation",
+    raw_frames: bool = True,
 ) -> int:
     """Append one episode. Returns the episode index written.
 
     ``metadata`` must include ``task``, ``operator``, ``robot_kind``, and
     ``sim_world``. Those fields are stored on the ``episodes.jsonl`` row.
+    ``raw_frames=False`` keeps only the mp4, about 100 times smaller.
     """
     if not frames:
         raise ValueError("append_episode: empty frame list")
@@ -300,10 +302,10 @@ def append_episode(
 
     video_root = root / "videos" / f"chunk-{chunk:03d}"
     for key, images in cameras.items():
-        stack = np.stack(images)
-        npy_path = video_root / key / f"{episode_name}.npy"
-        npy_path.parent.mkdir(parents=True, exist_ok=True)
-        np.save(npy_path, stack)
+        if raw_frames:
+            npy_path = video_root / key / f"{episode_name}.npy"
+            npy_path.parent.mkdir(parents=True, exist_ok=True)
+            np.save(npy_path, np.stack(images))
         _write_mp4(images, video_root / key / f"{episode_name}.mp4", rate)
 
     info["codebase_version"] = CODEBASE_VERSION

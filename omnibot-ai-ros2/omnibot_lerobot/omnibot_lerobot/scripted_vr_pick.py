@@ -86,28 +86,37 @@ PHASES = (
     Phase("retreat", 15, (0.00, 0.20, 0.15, 0.00, 0.00, 0.55), (0.0, 0.0, 0.0)),
 )
 
-GRIPPER_OPEN = 0.7
+# PolicyGuard and teleop_safety clip the gripper at 0.8 rad.
+GRIPPER_OPEN = 0.78
 # Just inside contact with a 4 cm cube. The sim joint is position driven, so
 # closing further forces the cube through the fixed finger.
 GRIPPER_CLOSED = 0.28
 CARRY_Z = 0.36
 # Fingertips reach 2.5 cm below the grasp point; keep them off the table.
+# A tilted wrist lowers them further, and the grasp is raised to match.
 GRASP_LIFT_M = 0.01
+# Where the arm starts: every demonstration and every scored trial.
+HOME = (0.0, 0.0, 0.0, 0.0, 0.0, GRIPPER_OPEN)
+# base_footprint on the floor. The spawner drops the robot from 5 cm, and the
+# velocity-controlled base sinks so slowly that it is still in the air when
+# the first grasp starts.
+ROBOT_FLOOR_Z = 0.001
 
 
 def cube_phases(cube, bin_pose, robot) -> tuple[Phase, ...]:
     """Pick the cube where it is and drop it in the bin where it is.
 
     ``cube`` and ``bin_pose`` are world (x, y, z, yaw); ``robot`` is world
-    (x, y, yaw) of base_footprint. Raises ValueError when out of reach.
+    (x, y, yaw[, z]) of base_footprint. Raises ValueError when out of reach.
     """
     from omnibot_lerobot import so101_reach
 
     cos_r, sin_r = math.cos(robot[2]), math.sin(robot[2])
+    floor = robot[3] if len(robot) > 3 else 0.0
 
     def local(pose, z):
         dx, dy = pose[0] - robot[0], pose[1] - robot[1]
-        return (cos_r * dx + sin_r * dy, -sin_r * dx + cos_r * dy, z)
+        return (cos_r * dx + sin_r * dy, -sin_r * dx + cos_r * dy, z - floor)
 
     phases: list[Phase] = []
     last = None
@@ -130,6 +139,10 @@ def cube_phases(cube, bin_pose, robot) -> tuple[Phase, ...]:
 
     face = cube[3] - robot[2]
     grasp = local(cube, cube[2] + GRASP_LIFT_M)
+    level = so101_reach.solve(grasp, face)
+    if level is not None:
+        extra = max(0.0, so101_reach.fingertip_drop(level) - 0.025)
+        grasp = (grasp[0], grasp[1], grasp[2] + extra)
     over_cube = local(cube, cube[2] + 0.10)
     move("approach", over_cube, face, GRIPPER_OPEN, ticks=40)
     move("reach", grasp, face, GRIPPER_OPEN, steps=8)
@@ -142,7 +155,7 @@ def cube_phases(cube, bin_pose, robot) -> tuple[Phase, ...]:
     hold("release", 15, GRIPPER_OPEN)
     move("retreat", local(bin_pose, CARRY_Z), None, GRIPPER_OPEN, steps=6)
     phases.append(
-        Phase("retreat", 30, (0.0, 0.0, 0.0, 0.0, 0.0, GRIPPER_OPEN), (0.0, 0.0, 0.0))
+        Phase("retreat", 30, HOME, (0.0, 0.0, 0.0))
     )
     return tuple(phases)
 

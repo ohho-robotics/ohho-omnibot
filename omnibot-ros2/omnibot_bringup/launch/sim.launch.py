@@ -248,6 +248,8 @@ def _launch_sim(context, *args, **kwargs):
                 " gz_arm_effort:=10",
                 f" grasp_fingers:={'true' if fingers else 'false'}",
                 f" task_cameras:={'true' if fingers else 'false'}",
+                f" vr_camera_width:={int(LaunchConfiguration('vr_camera_width').perform(context))}",
+                f" vr_camera_rate:={int(LaunchConfiguration('vr_camera_rate').perform(context))}",
             ]
         ),
         value_type=str,
@@ -586,6 +588,12 @@ def generate_launch_description():
                     "the SO-101 can reach. Ignored unless pick_place is true."
                 ),
             ),
+            DeclareLaunchArgument(
+                "vr_camera_width",
+                default_value="960",
+                description="Width of the vr:=true cameras in pixels, 16:9. Smaller renders faster.",
+            ),
+            DeclareLaunchArgument("vr_camera_rate", default_value="30"),
             DeclareLaunchArgument(
                 "cmd_vel_from_mux",
                 default_value="false",

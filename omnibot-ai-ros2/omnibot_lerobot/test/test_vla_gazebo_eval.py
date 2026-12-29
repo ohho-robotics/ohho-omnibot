@@ -322,6 +322,7 @@ def _eval_node(tmp_path, monkeypatch):
     node._ready_timeout_s = 1.0
     node._world = "apartment"
     node._plumbing = False
+    node._layout = "standard"
     node._spawn = (0.20, 1.6575, 0.05, -1.5707963267948966)
     node._sim_session = True
     node._lock = threading.Lock()
@@ -567,3 +568,32 @@ def test_not_run_log_keeps_reported_final_state():
     assert document["final_control_mode"] == "teleop"
     assert document["final_policy_enabled"] is False
     assert document["successes"] is None
+
+
+def test_cube_passing_through_the_bin_is_not_a_success(tmp_path, monkeypatch):
+    node = _eval_node(tmp_path, monkeypatch)
+    node._sim_time = 0.0
+
+    def spin(seconds):
+        node._sim_time += seconds
+
+    node._spin_sleep = spin
+    inside = iter([True, False])
+    monkeypatch.setattr(
+        "omnibot_lerobot.vla_gazebo_eval.cube_in_bin",
+        lambda _cube, _bin: next(inside, False),
+    )
+    assert node.run_eval() == 0
+    row = _log(tmp_path)["trials_detail"][0]
+    assert row["outcome"] == "timeout"
+    # Gazebo seconds, although no wall time passed.
+    assert 45.0 <= row["duration_s"] < 47.0
+
+
+def test_low_layout_homes_the_arm_and_reports_a_failure(tmp_path, monkeypatch):
+    node = _eval_node(tmp_path, monkeypatch)
+    node._layout = "low"
+    node._trial_timeout_s = 0.0
+    node._home_arm = lambda: "arm home: not reached in 20 s"
+    assert node.run_eval() == 0
+    assert "arm home" in _log(tmp_path)["trials_detail"][0]["detail"]

@@ -31,12 +31,14 @@ from omnibot_lerobot.scripted_vr_pick import (
     GATED_ARM_TOPIC,
     GATED_BASE_TOPIC,
     HEARTBEAT_TOPIC,
+    HOME,
     JOINT_NAMES,
     MIN_JOINT_MOTION_RAD,
     OPERATOR,
     RATE_HZ,
     RAW_ARM_TOPIC,
     RAW_BASE_TOPIC,
+    ROBOT_FLOOR_Z,
     arm_settled,
     cube_in_bin,
     cube_phases,
@@ -47,7 +49,7 @@ from omnibot_lerobot.scripted_vr_pick import (
     step_toward,
     write_collection_record,
 )
-from omnibot_lerobot.scripted_vr_pick import PHASES
+from omnibot_lerobot.scripted_vr_pick import PHASES, Phase
 from omnibot_lerobot.vr_action import positions_for_joints
 
 
@@ -76,6 +78,15 @@ def main(args=None) -> int:
             self.declare_parameter("world", "apartment")
             self.follow_cube = bool(self.get_parameter("follow_cube").value)
             self.world = str(self.get_parameter("world").value)
+            self.declare_parameter("spawn_x", 0.20)
+            self.declare_parameter("spawn_y", 1.6575)
+            self.declare_parameter("spawn_yaw", -math.pi / 2)
+            self.spawn = (
+                float(self.get_parameter("spawn_x").value),
+                float(self.get_parameter("spawn_y").value),
+                ROBOT_FLOOR_Z,
+                float(self.get_parameter("spawn_yaw").value),
+            )
             self.sim_time = None
             if self.follow_cube:
                 # Pace by the simulator, so a slow sim does not cut moves short.
@@ -137,7 +148,7 @@ def main(args=None) -> int:
                     raise RuntimeError(f"Gazebo pose is missing {missing}")
                 self._wait_sim(0.5)
             cube, bin_pose, robot = (poses[name] for name in names)
-            return cube, bin_pose, (robot[0], robot[1], robot[3])
+            return cube, bin_pose, (robot[0], robot[1], robot[3], robot[2])
 
         def _reset_scene(self, seed):
             from ament_index_python.packages import get_package_share_directory
@@ -148,7 +159,8 @@ def main(args=None) -> int:
             import pick_place_spawn
 
             layout = pick_place_spawn.layout_for_seed(seed, "low")
-            for pose in (layout.bin, layout.cube):
+            robot = pick_place_spawn.SpawnPose("omnibot", "", *self.spawn)
+            for pose in (layout.bin, layout.cube, robot):
                 request = (
                     f'name: "{pose.name}", '
                     f"position: {{x: {pose.x}, y: {pose.y}, z: {pose.z}}}, "
@@ -244,8 +256,20 @@ def main(args=None) -> int:
                         if arm_settled(self.measured, phase.joints):
                             break
                         drive(phase)
+                    self._log_miss(phase)
             forwarded = self.gated_arm > 0 and self.gated_base > 0
             return forwarded, peak > MIN_JOINT_MOTION_RAD
+
+        def _log_miss(self, phase):
+            """How far the grasp point ended from where this move wanted it."""
+            from omnibot_lerobot.so101_reach import grasp_point
+
+            wanted = grasp_point(phase.joints[:5])
+            miss = grasp_point(self.measured[:5]) - wanted
+            self.get_logger().info(
+                f"{phase.name} ended {[round(1000 * float(v)) for v in miss]} mm off, "
+                f"gripper {self.measured[5]:.2f}"
+            )
 
         def run(self) -> int:
             services = (self.start, self.stop, self.discard, self.estop_reset)
@@ -267,6 +291,7 @@ def main(args=None) -> int:
                 phases = PHASES
                 if self.follow_cube:
                     self._scene()
+                    self._run_episode((Phase("home", 12, HOME, (0.0, 0.0, 0.0)),))
                     self._reset_scene(self.seed + index)
                     cube, bin_pose, robot = self._scene()
                     try:

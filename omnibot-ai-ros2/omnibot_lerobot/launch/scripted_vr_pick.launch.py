@@ -60,6 +60,8 @@ def generate_launch_description():
             "pick_place": LaunchConfiguration("pick_place"),
             "pick_place_seed": seed,
             "pick_place_layout": LaunchConfiguration("pick_place_layout"),
+            "vr_camera_width": LaunchConfiguration("camera_width"),
+            "vr_camera_rate": LaunchConfiguration("camera_rate"),
             "cmd_vel_from_mux": "true",
             "spawn_x": "0.20",
             "spawn_y": "1.6575",
@@ -109,6 +111,9 @@ def generate_launch_description():
                 "output_dir": output_dir,
                 "repo_id": "local/omnibot-sim-vr-pick",
                 "record_hz": 10.0,
+                "raw_frames": ParameterValue(
+                    LaunchConfiguration("raw_frames"), value_type=bool
+                ),
                 # Wall-clock. A slow sim must not auto-save an unscored attempt.
                 "episode_timeout_s": 3600.0,
                 "vr_action_prefer": "teleop",
@@ -153,6 +158,9 @@ def generate_launch_description():
                 default_value="standard",
                 description="low: reachable platform, and the pick follows the cube.",
             ),
+            DeclareLaunchArgument("camera_width", default_value="960"),
+            DeclareLaunchArgument("camera_rate", default_value="30"),
+            DeclareLaunchArgument("raw_frames", default_value="true"),
             DeclareLaunchArgument("episodes", default_value="3"),
             DeclareLaunchArgument(
                 "output_dir",

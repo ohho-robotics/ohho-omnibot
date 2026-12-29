@@ -218,6 +218,11 @@ class PolicyAdapter(ABC):
         return (320, 240)
 
     @property
+    def resize_images(self) -> bool:
+        """False sends camera frames at their own size and shape instead."""
+        return True
+
+    @property
     def image_channels(self) -> int:
         return 3
 

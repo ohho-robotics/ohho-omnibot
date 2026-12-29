@@ -18,6 +18,9 @@
          the SO-101 meshes. Off by default. -->
     <xacro:arg name="grasp_fingers" default="false"/>
     <xacro:arg name="task_cameras" default="false"/>
+    <!-- Width in pixels (16:9) and rate of the vr_cameras streams. -->
+    <xacro:arg name="vr_camera_width" default="960"/>
+    <xacro:arg name="vr_camera_rate" default="30"/>
     <xacro:arg name="use_mock" default="false"/>
     <xacro:arg name="controllers_file" default=""/>
     <xacro:arg name="calibration_file" default=""/>
@@ -29,9 +32,9 @@
     <xacro:property name="front_cam_width" value="640"/>
     <xacro:property name="front_cam_height" value="480"/>
     <xacro:property name="front_cam_rate" value="30"/>
-    <xacro:property name="vr_cam_width" value="960"/>
-    <xacro:property name="vr_cam_height" value="540"/>
-    <xacro:property name="vr_cam_rate" value="30"/>
+    <xacro:property name="vr_cam_width" value="$(arg vr_camera_width)"/>
+    <xacro:property name="vr_cam_height" value="${int(vr_cam_width * 9 / 16)}"/>
+    <xacro:property name="vr_cam_rate" value="$(arg vr_camera_rate)"/>
     <xacro:if value="$(arg minimal_sensors)">
         <xacro:property name="enable_extra_cameras" value="false"/>
         <xacro:property name="front_cam_width" value="160"/>

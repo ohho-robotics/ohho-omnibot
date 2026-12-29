@@ -25,17 +25,25 @@ _JOINT_ORIGINS = (
     ((-0.1349, 0.0052, 0.0), (0.0, 0.0, -1.5708)),
     ((0.0, -0.0611, 0.0181), (1.5708, 0.0486795, 3.14159)),
 )
+# The lift, elbow and wrist can turn a little further, but teleop_safety and
+# PolicyGuard clip every command at 1.57 rad, so a plan must stay inside that.
 LIMITS = np.array(
     [
         (-1.91986, 1.91986),
-        (-1.74533, 1.74533),
-        (-1.69, 1.69),
-        (-1.65806, 1.65806),
+        (-1.55, 1.55),
+        (-1.55, 1.55),
+        (-1.55, 1.55),
         (-2.74385, 2.84121),
     ]
 )
-# Centre of a 4 cm object held between the fingers, in arm_gripper_link.
-GRASP_POINT = np.array([0.0095, 0.0, -0.080])
+# Midway between the open fingers, in arm_gripper_link. Closing slides a 4 cm
+# object the last 12 mm against the fixed finger. Aiming at the held position
+# instead leaves that finger no clearance, and it comes down on the object.
+GRASP_POINT = np.array([0.0215, 0.0, -0.080])
+# Lower corners of the finger that does not move, in arm_gripper_link.
+_FINGERTIP = np.array(
+    [(x, y, -0.105) for x in (-0.0185, -0.0105) for y in (-0.008, 0.008)]
+)
 
 _SEEDS = (
     (0.0, 0.0, 0.0, 1.2, 0.0),
@@ -85,6 +93,12 @@ def gripper_pose(joints) -> np.ndarray:
 def grasp_point(joints) -> np.ndarray:
     matrix = gripper_pose(joints)
     return matrix[:3, :3] @ GRASP_POINT + matrix[:3, 3]
+
+
+def fingertip_drop(joints) -> float:
+    """Metres the fingertip hangs below the grasp point. Grows with wrist tilt."""
+    rotation = gripper_pose(joints)[:3, :3]
+    return float(np.max((GRASP_POINT - _FINGERTIP) @ rotation[2]))
 
 
 def _residual(joints, target, closing) -> np.ndarray:

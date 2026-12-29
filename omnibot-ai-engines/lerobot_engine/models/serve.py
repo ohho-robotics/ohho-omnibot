@@ -76,5 +76,11 @@ class ServeAdapter(PolicyAdapter):
         return vector.astype(np.float32, copy=False)
 
     @property
+    def resize_images(self) -> bool:
+        # The server prepares frames the way its model was trained. Squeezing
+        # 16:9 into 4:3 here would show the model shapes it has never seen.
+        return False
+
+    @property
     def task_key(self):
         return "task"

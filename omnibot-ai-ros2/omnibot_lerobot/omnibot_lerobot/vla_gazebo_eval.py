@@ -28,7 +28,17 @@ import threading
 import time
 from typing import Any, Mapping, Sequence
 
-from omnibot_lerobot.scripted_vr_pick import isolation_failure
+from omnibot_lerobot.scripted_vr_pick import (
+    HEARTBEAT_TOPIC,
+    HOME,
+    JOINT_NAMES,
+    RAW_ARM_TOPIC,
+    ROBOT_FLOOR_Z,
+    arm_settled,
+    isolation_failure,
+    lead_toward,
+)
+from omnibot_lerobot.vr_action import positions_for_joints
 
 SCHEMA_NAME = "vla_gazebo_eval.v1.json"
 SCHEMA_VERSION = "vla_gazebo_eval.v1"
@@ -51,7 +61,8 @@ try:
     from diagnostic_msgs.msg import DiagnosticArray
     from geometry_msgs.msg import Twist
     from sensor_msgs.msg import Image, JointState
-    from std_msgs.msg import Bool, Float64, String
+    from std_msgs.msg import Bool, Empty, Float64, String
+    from std_srvs.srv import Trigger
 except ImportError:  # unit tests and hosts without ROS
     rclpy = None
     Node = object
@@ -116,6 +127,18 @@ def cube_in_bin(cube: Sequence[float], bin_pose: Sequence[float]) -> bool:
     is accepted.
     """
     return bool(pick_place_api().cube_in_bin(cube, bin_pose))
+
+
+def spawn_api():
+    """The spawner that recorded the demonstrations, for its other layouts."""
+    from ament_index_python.packages import get_package_share_directory
+
+    scripts = os.path.join(get_package_share_directory("omnibot_bringup"), "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import pick_place_spawn
+
+    return pick_place_spawn
 
 
 def seeds_from_start(seed_start: int, trials: int) -> list[int]:
@@ -682,6 +705,7 @@ class VlaGazeboEval(Node):
         self.declare_parameter("ready_timeout_s", 240.0)
         self.declare_parameter("world", "apartment")
         self.declare_parameter("plumbing", False)
+        self.declare_parameter("layout", "standard")
         self.declare_parameter("spawn_x", 0.20)
         self.declare_parameter("spawn_y", 1.6575)
         self.declare_parameter("spawn_z", 0.05)
@@ -705,10 +729,13 @@ class VlaGazeboEval(Node):
             float(self.get_parameter("spawn_yaw").value),
         )
         self._sim_session = bool(self.get_parameter("sim_session").value)
+        self._layout = str(self.get_parameter("layout").value)
 
         self._lock = threading.Lock()
         self._runtime: dict[str, Any] | None = None
         self._clock_seen = False
+        self._sim_time: float | None = None
+        self._measured: list[float] | None = None
         self._images: dict[str, bool] = {}
         self._guard_counts = {"black_frame": 0, "stale_inference": 0}
         self._inference_errors = 0
@@ -743,6 +770,10 @@ class VlaGazeboEval(Node):
         self._arm_mode_pub = self.create_publisher(String, "/arm/cmd_mode", 10)
         self._control_pub = self.create_publisher(String, "/control_mode", 10)
         self._base_pub = self.create_publisher(Twist, "/cmd_vel/vla", 10)
+        self._teleop_arm_pub = self.create_publisher(JointState, RAW_ARM_TOPIC, 10)
+        self._heartbeat_pub = self.create_publisher(Empty, HEARTBEAT_TOPIC, 10)
+        self._estop_reset = self.create_client(Trigger, "/ohho/estop_reset")
+        self.create_subscription(JointState, "/arm/joint_states", self._on_joints, 10)
         self._bool = Bool
         self._string = String
         self._twist = Twist
@@ -943,8 +974,8 @@ class VlaGazeboEval(Node):
         notes = (
             "Scored only by cube_in_bin from scripts/eval_pick_place.py. "
             "PolicyGuard limits were not changed. "
-            "The eval driver uses wall time so it can wait for /clock; "
-            "policy_node use_sim_time is true."
+            "Trial time limits and durations are Gazebo seconds. "
+            f"Scene layout: {self._layout}."
         )
         if not samples:
             notes += " No /policy/inference_ms samples were published."
@@ -1143,7 +1174,9 @@ class VlaGazeboEval(Node):
 
     def _run_trial(self, trial: int, seed: int) -> dict[str, Any]:
         self._hold_teleop()
-        pose_error = self._move_scene(seed)
+        home_error = self._home_arm() if self._layout == "low" else ""
+        self._hold_teleop()
+        pose_error = "; ".join(filter(None, (home_error, self._move_scene(seed))))
         self._spin_sleep(0.3)
         # The guard resets its baseline when inference is enabled. Do not
         # compare the first command of this trial with the previous trial.
@@ -1154,22 +1187,31 @@ class VlaGazeboEval(Node):
             sample_before = len(self._samples_ms)
         try:
             self._enable_policy()
-            started = time.monotonic()
-            deadline = time.monotonic() + self._trial_timeout_s
+            started = self._now()
+            deadline = started + self._trial_timeout_s
+            # Gazebo time stops if Gazebo does. This ends the trial anyway.
+            wall_deadline = time.monotonic() + max(60.0, 30.0 * self._trial_timeout_s)
             cube = None
             bin_pose = None
-            next_pose = 0.0
+            next_pose = started
             outcome = "timeout"
             success = False
             detail = "timeout before the cube was in the bin"
-            while time.monotonic() < deadline:
-                now = time.monotonic()
+            while self._now() < deadline and time.monotonic() < wall_deadline:
+                now = self._now()
                 if now >= next_pose:
                     cube, bin_pose, read_error = self._read_poses()
                     next_pose = now + 1.0
                     if read_error and cube is None:
                         detail = read_error
                 if cube is not None and bin_pose is not None and cube_in_bin(cube, bin_pose):
+                    # Still there a second later: not a cube passing through.
+                    settle = self._now()
+                    while self._now() - settle < 1.0 and time.monotonic() < wall_deadline:
+                        self._spin_sleep(0.1)
+                    cube, bin_pose, _ = self._read_poses()
+                    if cube is None or bin_pose is None or not cube_in_bin(cube, bin_pose):
+                        continue
                     success = True
                     outcome = "success"
                     detail = "cube in bin"
@@ -1200,7 +1242,7 @@ class VlaGazeboEval(Node):
                 seed,
                 success,
                 outcome,
-                time.monotonic() - started,
+                self._now() - started,
                 black,
                 stale,
                 samples,
@@ -1214,8 +1256,14 @@ class VlaGazeboEval(Node):
     def _move_scene(self, seed: int) -> str:
         try:
             api = pick_place_api()
-            layout = api.layout_for_seed(seed)
-            robot = api.SpawnPose("omnibot", *self._spawn)
+            if self._layout == "standard":
+                layout = api.layout_for_seed(seed)
+            else:
+                layout = spawn_api().layout_for_seed(seed, self._layout)
+            spawn = list(self._spawn)
+            if self._layout == "low":
+                spawn[2] = ROBOT_FLOOR_Z
+            robot = api.SpawnPose("omnibot", *spawn)
             calls = [
                 api.set_pose_call(self._world, layout.cube),
                 api.set_pose_call(self._world, layout.bin),
@@ -1336,8 +1384,53 @@ class VlaGazeboEval(Node):
                 self._images[key] = True
 
     def _on_clock(self, msg: Any) -> None:
-        del msg
         self._clock_seen = True
+        self._sim_time = msg.clock.sec + msg.clock.nanosec * 1e-9
+
+    def _on_joints(self, msg: JointState) -> None:
+        found = positions_for_joints(list(msg.name), list(msg.position), JOINT_NAMES)
+        if found is not None:
+            self._measured = [float(value) for value in found]
+
+    def _now(self) -> float:
+        """Gazebo time once /clock is seen, so a slow sim gets a full trial."""
+        sim_time = getattr(self, "_sim_time", None)
+        return time.monotonic() if sim_time is None else sim_time
+
+    def _home_arm(self) -> str:
+        """Drive the arm back to its start pose through teleop_safety.
+
+        Demonstrations start there, and a trial must not inherit the pose the
+        last one ended in. Same gate and joint limits as headset teleop.
+        """
+        if not self._estop_reset.wait_for_service(timeout_sec=5.0):
+            return "arm home: /ohho/estop_reset is not available"
+        request = self._estop_reset.call_async(Trigger.Request())
+        self._wait_until(5.0, request.done)
+        if not request.done() or not request.result().success:
+            return "arm home: teleop_safety stayed latched"
+        if not self._wait_until(5.0, lambda: self._measured is not None):
+            return "arm home: /arm/joint_states is silent"
+        mode = self._string()
+        mode.data = "teleop"
+        commanded = list(self._measured)
+        started = self._now()
+        while self._now() - started < 20.0:
+            opened = abs(self._measured[5] - HOME[5]) < 0.05
+            if opened and arm_settled(self._measured, HOME):
+                return ""
+            commanded = list(lead_toward(commanded, self._measured, HOME))
+            command = JointState()
+            command.name = list(JOINT_NAMES)
+            command.position = [float(value) for value in commanded]
+            tick = self._now()
+            while self._now() - tick < 0.1:
+                self._arm_mode_pub.publish(mode)
+                self._control_pub.publish(mode)
+                self._heartbeat_pub.publish(Empty())
+                self._teleop_arm_pub.publish(command)
+                self._spin_sleep(0.05)
+        return "arm home: not reached in 20 s"
 
 
 def main(args: list[str] | None = None) -> int:
