@@ -42,6 +42,9 @@ Subscribed topics
                                        goals, and refuses new missions
   /ohho/safety/state std_msgs/String — reports /ohho/estop_reset, after which
                                        new missions are accepted again
+  /ohho/control/state std_msgs/String — while a person holds control,
+                                       /mission/command is ignored
+  /ohho/control/grant std_msgs/String — missions from the person in control
 """
 
 import math
@@ -51,6 +54,13 @@ import threading
 import yaml
 from ament_index_python.packages import get_package_share_directory
 
+from omnibot_hybrid.control_grant import (
+    TOPIC_CONTROL_GRANT,
+    TOPIC_CONTROL_STATE,
+    ControlLock,
+    grant_json,
+    parse_grant,
+)
 from omnibot_hybrid.stop_latch import TOPIC_SAFETY_STATE, StopLatch
 
 import rclpy
@@ -124,6 +134,7 @@ class MissionPlanner(Node):
         self._odom_y: float = 0.0
         self._phase_deadline: float = 0.0  # wall-clock deadline for current phase
         self._stop = StopLatch()
+        self._control = ControlLock()
         self._nav_goal_handle = None
         # Bumped when a Nav2 goal is sent or dropped, so a late response or
         # result from a dropped goal cannot start the next phase.
@@ -135,6 +146,8 @@ class MissionPlanner(Node):
         self._status_pub = self.create_publisher(String, "/mission/status", 10)
         self._rl_goal_pub = self.create_publisher(PoseStamped, "/rl_nav/goal", 10)
         self._arm_mode_pub = self.create_publisher(String, "/arm/cmd_mode", 10)
+        # The muxes ignore the two topics above while a person holds control.
+        self._grant_pub = self.create_publisher(String, TOPIC_CONTROL_GRANT, 10)
         # Policy task description and enable/disable (model-agnostic topics)
         self._policy_task_pub = self.create_publisher(String, "/policy/task", 10)
         self._policy_enable_pub = self.create_publisher(Bool, "/policy/enable", 10)
@@ -166,6 +179,24 @@ class MissionPlanner(Node):
                 reliability=ReliabilityPolicy.RELIABLE,
                 durability=DurabilityPolicy.TRANSIENT_LOCAL,
             ),
+            callback_group=self._cb_group,
+        )
+        self.create_subscription(
+            String,
+            TOPIC_CONTROL_STATE,
+            lambda msg: self._control.on_state(msg.data),
+            QoSProfile(
+                depth=10,
+                reliability=ReliabilityPolicy.RELIABLE,
+                durability=DurabilityPolicy.TRANSIENT_LOCAL,
+            ),
+            callback_group=self._cb_group,
+        )
+        self.create_subscription(
+            String,
+            TOPIC_CONTROL_GRANT,
+            self._on_grant,
+            10,
             callback_group=self._cb_group,
         )
 
@@ -262,7 +293,18 @@ class MissionPlanner(Node):
 
     # ── Subscriber callbacks ──────────────────────────────────────────────────
 
+    def _on_grant(self, msg: String) -> None:
+        mission = parse_grant(msg.data).get("mission")
+        if mission is not None:
+            self._accept_command(mission)
+
     def _on_command(self, msg: String) -> None:
+        if self._control.held:
+            self.get_logger().warn("Mission ignored: someone is in control.")
+            return
+        self._accept_command(msg.data)
+
+    def _accept_command(self, text: str) -> None:
         if self._stop.latched:
             self.get_logger().warn(
                 "Mission refused: emergency stop is latched. "
@@ -276,10 +318,10 @@ class MissionPlanner(Node):
             )
             return
 
-        mission = self._parse_command(msg.data)
+        mission = self._parse_command(text)
         if not mission:
             self.get_logger().error(
-                f'Could not parse mission: "{msg.data}". '
+                f'Could not parse mission: "{text}". '
                 'Expected format: "navigate:<location>,vla:<task>" '
                 'or "rl_nav:<location>,rl_arm:<task>" '
                 'or "navigate:<location>" or "vla:<task>"'
@@ -603,7 +645,10 @@ class MissionPlanner(Node):
     def _set_mode(self, mode: str) -> None:
         msg = String()
         msg.data = mode
-        self._mode_pub.publish(msg)
+        if self._control.held:
+            self._grant_pub.publish(String(data=grant_json(both=mode)))
+        else:
+            self._mode_pub.publish(msg)
         # Disable SmolVLA inference whenever we leave "vla" mode
         if mode != "vla":
             disable = Bool()
@@ -614,7 +659,10 @@ class MissionPlanner(Node):
     def _set_arm_mode(self, mode: str) -> None:
         msg = String()
         msg.data = mode
-        self._arm_mode_pub.publish(msg)
+        if self._control.held:
+            self._grant_pub.publish(String(data=grant_json(arm_source=mode)))
+        else:
+            self._arm_mode_pub.publish(msg)
         self.get_logger().info(f"[MissionPlanner] Arm mode → {mode}")
 
     def _publish_status(self) -> None:

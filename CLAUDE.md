@@ -10,6 +10,7 @@ Canonical names for code, launch files, and docs. **Do not** use legacy `smolvla
 | OpenVLA base policy | `omnibot_vla` | `vla_node` | `vla_node` | Publishes `/cmd_vel/vla` |
 | Arm command mux | `omnibot_rl` | `arm_cmd_mux` | `arm_cmd_mux` | Modes below |
 | Base command mux | `omnibot_hybrid` | `cmd_vel_mux` | `cmd_vel_mux` | `/control_mode` gating |
+| MoveIt arm gate | `omnibot_rl` | `moveit_arm_gate` | `moveit_arm_gate` | MoveIt → `/arm/joint_commands/moveit` → arm mux |
 | BEV stitcher | `omnibot_lerobot` or `ros2_bev_stitcher` | `bev_stitcher_node` | `bev_stitcher_node` | Required for `policy_node` |
 
 Launch flags: `use_policy` includes `policy_inference.launch.py` (see `hybrid_robot.launch.py`).
@@ -18,7 +19,11 @@ Launch flags: `use_policy` includes `policy_inference.launch.py` (see `hybrid_ro
 
 - **`model_type`** (parameter on `policy_node`): LeRobot registry name — `smolvla` (default), `act`, `diffusion`, `openvla`.
 - **`/arm/cmd_mode`** (arm mux): `policy` | `rl_arm` — selects `/arm/joint_commands` vs `/arm/joint_commands/rl`.
-- **`/control_mode`** (base + arm gate): `teleop` | `nav2` | `vla` | `rl_nav`.
+- **`/control_mode`** (base + arm gate): `teleop` | `nav2` | `vla` | `rl_nav`. Sets both parts.
+- **`/base/control_mode`** (base only): the same modes plus `hold`.
+- **`/arm/control_mode`** (arm only): `teleop` | `policy` | `rl_arm` | `moveit` | `hold`.
+
+While a client holds control (`/ohho/control/state`), the open mode and mission topics are ignored. See [docs/safety.md](docs/safety.md#one-person-in-control).
 
 ## Policy control topics
 

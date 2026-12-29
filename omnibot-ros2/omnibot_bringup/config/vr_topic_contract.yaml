@@ -119,6 +119,46 @@ topics:
     type: std_msgs/String
     publisher: arm_cmd_mux
     consumer: clients
+  - name: /base/control_mode
+    type: std_msgs/String
+    publisher: client
+    consumer: cmd_vel_mux
+  - name: /arm/control_mode
+    type: std_msgs/String
+    publisher: client
+    consumer: arm_cmd_mux
+  - name: /arm/control_mode/active
+    type: std_msgs/String
+    publisher: arm_cmd_mux
+    consumer: clients
+  - name: /arm/activity
+    type: std_msgs/String
+    publisher: arm_cmd_mux
+    consumer: cmd_vel_mux
+  - name: /base/limit/active
+    type: std_msgs/String
+    publisher: cmd_vel_mux
+    consumer: clients
+  - name: /arm/joint_commands/moveit
+    type: sensor_msgs/JointState
+    publisher: moveit_arm_gate
+    consumer: arm_cmd_mux
+  - name: /ohho/control/request
+    type: std_msgs/String
+    publisher: client
+    consumer: teleop_safety
+  - name: /ohho/control/command
+    type: std_msgs/String
+    publisher: client in control
+    consumer: teleop_safety
+  - name: /ohho/control/state
+    type: std_msgs/String
+    publisher: teleop_safety
+    consumer: clients, muxes, mission_planner
+  - name: /ohho/control/grant
+    type: std_msgs/String
+    publisher: teleop_safety, mission_planner
+    consumer: muxes, mission_planner
   - name: /odom
     type: nav_msgs/Odometry
     publisher: base driver or Gazebo bridge

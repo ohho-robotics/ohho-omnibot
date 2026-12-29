@@ -13,6 +13,7 @@ from omnibot_hybrid.telemetry_snapshot import (
     echo_heartbeat,
     fields_to_grey,
     joint_limits_from_arm_params,
+    map_arm_control,
     map_arm_mode,
     map_base_mode,
     map_estop_deadman,
@@ -415,3 +416,12 @@ def test_dumps_rejects_nan_and_launch_wiring_is_separate():
     ).read_text(encoding="utf-8")
     assert "telemetry.launch.py" not in sim
     assert "telemetry_aggregator" not in sim
+
+
+def test_arm_mode_comes_from_the_arm_mux_when_it_reports_one():
+    assert map_arm_control("moveit", arm_present=True) == "auto"
+    assert map_arm_control("policy", arm_present=True) == "auto"
+    assert map_arm_control("hold", arm_present=True) == "hold"
+    assert map_arm_control("teleop", arm_present=True) == "teleop"
+    assert map_arm_control(None, arm_present=True) == "idle"
+    assert map_arm_control("moveit", arm_present=False) == "not_present"

@@ -1,0 +1,36 @@
+# Used by move_group.launch.py, so on the robot and in the teleop simulation.
+# omnibot_rl moveit_arm_gate serves both actions and streams them through
+# arm_cmd_mux. MoveIt must never reach the arm controllers directly there: the
+# arm mode and the emergency stop would not apply.
+trajectory_execution:
+  allowed_execution_duration_scaling: 2.0
+  allowed_goal_duration_margin: 3.0
+  allowed_start_tolerance: 0.05
+  execution_duration_monitoring: true
+
+moveit_controller_manager: moveit_simple_controller_manager/MoveItSimpleControllerManager
+
+moveit_simple_controller_manager:
+  controller_names:
+    - moveit_arm
+    - moveit_gripper
+
+  moveit_arm:
+    type: FollowJointTrajectory
+    action_ns: follow_joint_trajectory
+    default: true
+    joints:
+      - arm_shoulder_pan
+      - arm_shoulder_lift
+      - arm_elbow_flex
+      - arm_wrist_flex
+      - arm_wrist_roll
+
+  moveit_gripper:
+    type: ParallelGripperCommand
+    action_ns: gripper_cmd
+    default: true
+    max_velocity: 0.5
+    allow_stalling: true
+    joints:
+      - arm_gripper

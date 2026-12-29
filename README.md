@@ -165,7 +165,7 @@ Three nodes stay off unless you opt in. Their packages are not in this repositor
 
 ## MoveIt 2 for the SO-101 (OHH-395)
 
-[`omnibot_moveit_config`](omnibot-ros2/omnibot_moveit_config/) plans the SO-101 arm and gripper through the ros2_control controllers. The mecanum base is a fixed virtual joint (`world` to `base_footprint`), so plans stay on the arm. The arm has 5 DOF. `kinematics.yaml` sets `position_only_ik` for the `arm` group, which is the Cartesian goal mode. Pilz `LIN` takes a pose and leaves the orientation tolerance loose; the tool position is the constraint that is solved. The gripper group loads KDL as well, with `position_only_ik` false, because Pilz will not plan a group that has no IK solver.
+[`omnibot_moveit_config`](omnibot-ros2/omnibot_moveit_config/) plans the SO-101 arm and gripper. The mecanum base is a fixed virtual joint (`world` to `base_footprint`), so plans stay on the arm. The arm has 5 DOF. `kinematics.yaml` sets `position_only_ik` for the `arm` group, which is the Cartesian goal mode. Pilz `LIN` takes a pose and leaves the orientation tolerance loose; the tool position is the constraint that is solved. The gripper group loads KDL as well, with `position_only_ik` false, because Pilz will not plan a group that has no IK solver.
 
 <!-- docs-test: skip ros -->
 ```bash
@@ -174,15 +174,16 @@ ros2 launch omnibot_moveit_config demo.launch.py
 
 Mock hardware (`use_mock:=true`), `move_group`, and RViz. `rviz:=false` is the headless path used in CI. `gz:=true` uses Gazebo Harmonic and `gz_ros2_control` (`gui:=true` opens a window).
 
-On the robot, start the bringup manager first, then MoveIt. `move_group.launch.py` uses the hardware URDF and the controller manager from `robot.launch.py`.
+On the robot, start a launch that runs `teleop_safety` and `arm_cmd_mux`, then MoveIt, then give the arm to MoveIt. `move_group.launch.py` uses the hardware URDF and sends every trajectory through `arm_cmd_mux`, so the arm mode and the emergency stop apply.
 
 <!-- docs-test: skip ros -->
 ```bash
-ros2 launch omnibot_bringup robot.launch.py
+ros2 launch omnibot_bringup robot_vr.launch.py
 ros2 launch omnibot_moveit_config move_group.launch.py
+ros2 topic pub --once /arm/control_mode std_msgs/msg/String "data: moveit"
 ```
 
-The default pipeline is `ompl` and the default planner is `RRTConnect`. The Pilz pipeline is `pilz_industrial_motion_planner` with planners `PTP`, `LIN`, and `CIRC`. The RViz MotionPlanning panel lists those names. The arm controller action is `/arm_joint_trajectory_controller/follow_joint_trajectory`. The gripper controller action is `/gripper_controller/gripper_cmd` (`ParallelGripperCommand`).
+The default pipeline is `ompl` and the default planner is `RRTConnect`. The Pilz pipeline is `pilz_industrial_motion_planner` with planners `PTP`, `LIN`, and `CIRC`. The RViz MotionPlanning panel lists those names. In the demo, the arm controller action is `/arm_joint_trajectory_controller/follow_joint_trajectory`. The gripper controller action is `/gripper_controller/gripper_cmd` (`ParallelGripperCommand`).
 
 <!-- docs-test: skip ros -->
 ```bash
@@ -325,7 +326,7 @@ flowchart LR
     V[VLA policy_node]
     R[RL policy]
   end
-  CM["/control_mode<br/>teleop · nav2 · vla · rl_nav"]
+  CM["/control_mode<br/>teleop · nav2 · vla · rl_nav<br/>or one mode per part"]
   ES["/emergency_stop"]
   T --> BM[cmd_vel_mux]
   A --> BM
