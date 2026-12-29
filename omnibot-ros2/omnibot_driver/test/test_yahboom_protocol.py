@@ -19,7 +19,8 @@ import time
 import pytest
 import rclpy
 from geometry_msgs.msg import Twist
-from std_msgs.msg import Bool
+from sensor_msgs.msg import Joy
+from std_msgs.msg import Bool, String
 
 
 def build_rx_packet(pkt_type: int, payload: bytes) -> bytes:
@@ -263,7 +264,7 @@ class TestEmergencyStop:
         vx_int = struct.unpack_from("<h", written, 5)[0]
         assert vx_int == 0
 
-    def test_estop_clear_resumes_control(self, node, mock_serial):
+    def test_only_a_reset_resumes_control(self, node, mock_serial):
         on = Bool()
         on.data = True
         node._emergency_stop_callback(on)
@@ -272,4 +273,36 @@ class TestEmergencyStop:
         off = Bool()
         off.data = False
         node._emergency_stop_callback(off)
+        assert node._emergency_stop is True
+
+        node._safety_state_callback(String(data='{"latched": true, "reason": "estop"}'))
+        node._safety_state_callback(String(data='{"latched": false, "reason": ""}'))
         assert node._emergency_stop is False
+
+    def test_commands_sent_during_the_stop_are_not_replayed(self, node, mock_serial):
+        def joy(forward):
+            axes = [0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, forward]
+            return Joy(axes=axes, buttons=[0] * 8)
+
+        node.joy_callback(joy(0.0))
+        node.joy_callback(joy(-1.0))
+        assert node.current_twist.linear.y != 0.0
+
+        node._emergency_stop_callback(Bool(data=True))
+        drive = Twist()
+        drive.linear.x = 0.1
+        node.cmd_vel_callback(drive)
+        node.joy_callback(joy(-1.0))
+        assert node.current_twist == Twist()
+
+        node._emergency_stop_callback(Bool(data=False))
+        node._safety_state_callback(String(data='{"latched": true, "reason": "estop"}'))
+        node._safety_state_callback(String(data='{"latched": false, "reason": ""}'))
+        assert node.current_twist == Twist()
+
+        # The D-pad is still held. It has to be let go before it drives again.
+        node.joy_callback(joy(-1.0))
+        assert node.current_twist == Twist()
+        node.joy_callback(joy(0.0))
+        node.joy_callback(joy(-1.0))
+        assert node.current_twist.linear.y != 0.0

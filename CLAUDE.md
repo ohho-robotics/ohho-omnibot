@@ -40,7 +40,8 @@ Mirrored in `omnibot-ai-engines/learning_engine/ros2/topics.py`.
 | `/camera/base/bev/image_raw` | Bird's-eye (policy + recorder) |
 | `/cmd_vel/out` | Post-mux base command |
 | `/arm/joint_commands/out` | Post-mux arm command |
-| `/emergency_stop` | `true` latches e-stop |
+| `/emergency_stop` | `true` latches e-stop. `false` does not release it |
+| `/ohho/estop_reset` | Service (`std_srvs/Trigger`). The only release, see [docs/safety.md](docs/safety.md) |
 
 ## Arm joint names
 
