@@ -38,6 +38,7 @@ from omnibot_lerobot.scripted_vr_pick import (
     isolation_failure,
     lead_toward,
 )
+from omnibot_lerobot.trial_video import TrialVideo, to_bgr
 from omnibot_lerobot.vr_action import positions_for_joints
 
 SCHEMA_NAME = "vla_gazebo_eval.v1.json"
@@ -48,6 +49,7 @@ DEFAULT_SEEDS = tuple(range(446, 456))
 MAX_JOINT_DELTA_RAD = 0.15
 GUARD_REASONS = ("black_frame", "stale_inference")
 STOP_ATTEMPTS = 3
+PROGRESS_NAME = "progress.jsonl"
 
 IMAGE_TOPICS = {
     "observation.images.wrist": "/camera/wrist/image_raw",
@@ -706,6 +708,7 @@ class VlaGazeboEval(Node):
         self.declare_parameter("world", "apartment")
         self.declare_parameter("plumbing", False)
         self.declare_parameter("layout", "standard")
+        self.declare_parameter("record_video", False)
         self.declare_parameter("spawn_x", 0.20)
         self.declare_parameter("spawn_y", 1.6575)
         self.declare_parameter("spawn_z", 0.05)
@@ -730,6 +733,8 @@ class VlaGazeboEval(Node):
         )
         self._sim_session = bool(self.get_parameter("sim_session").value)
         self._layout = str(self.get_parameter("layout").value)
+        self._record_video = bool(self.get_parameter("record_video").value)
+        self._video: TrialVideo | None = None
 
         self._lock = threading.Lock()
         self._runtime: dict[str, Any] | None = None
@@ -948,7 +953,15 @@ class VlaGazeboEval(Node):
         rows = []
         for index, seed in enumerate(seeds, start=1):
             self.get_logger().info(f"trial {index} seed {seed}")
-            rows.append(self._run_trial(index, seed))
+            self._report({"event": "trial_started", "trial": index, "seed": seed})
+            self._start_video(index)
+            video = None
+            try:
+                row = self._run_trial(index, seed)
+            finally:
+                video = self._finish_video()
+            rows.append(row)
+            self._report({"event": "trial_finished", "video": video, **row})
         cleanup_note = self._release_policy()
         if self._stop_owed() or cleanup_note:
             reason = cleanup_note or (
@@ -1013,6 +1026,43 @@ class VlaGazeboEval(Node):
             f"success_rate={document['success_rate']} log={json_path.name}"
         )
         return 0
+
+    def _report(self, event: Mapping[str, Any]) -> None:
+        """Append one line of live progress. Never fails a trial."""
+        try:
+            self._output_dir.mkdir(parents=True, exist_ok=True)
+            with (self._output_dir / PROGRESS_NAME).open("a", encoding="utf8") as log:
+                log.write(json.dumps(event) + "\n")
+        except OSError as exc:
+            self.get_logger().error(f"progress was not written: {exc}")
+
+    def _start_video(self, trial: int) -> None:
+        if getattr(self, "_record_video", False):
+            self._video = TrialVideo(
+                self._output_dir / f"trial-{trial:03d}.mp4", list(IMAGE_TOPICS)
+            )
+
+    def _finish_video(self) -> str | None:
+        """Close the trial's video. A video fault never changes a score."""
+        video, self._video = getattr(self, "_video", None), None
+        if video is None:
+            return None
+        try:
+            return video.close()
+        except Exception as exc:
+            self.get_logger().error(f"trial video was not saved: {exc}")
+            return None
+
+    def _film(self, key: str, msg: Image, data: bytes) -> None:
+        video = getattr(self, "_video", None)
+        if video is None:
+            return
+        try:
+            frame = to_bgr(msg.encoding, msg.width, msg.height, msg.step, data)
+            video.add(key, frame, self._now())
+        except Exception as exc:
+            self._video = None
+            self.get_logger().error(f"trial video stopped: {exc}")
 
     def _write_not_run(self, reason: str, runtime: Mapping[str, Any] | None = None) -> None:
         seeds = seeds_from_start(self._seed_start, self._trials)
@@ -1382,6 +1432,7 @@ class VlaGazeboEval(Node):
         with self._lock:
             if non_black:
                 self._images[key] = True
+        self._film(key, msg, data)
 
     def _on_clock(self, msg: Any) -> None:
         self._clock_seen = True

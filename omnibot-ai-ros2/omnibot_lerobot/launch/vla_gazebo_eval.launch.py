@@ -154,6 +154,8 @@ def _launch_setup(context, *args, **kwargs):
                 "task_description": task,
                 "publish_diagnostics": True,
                 "serve_url": LaunchConfiguration("serve_url").perform(context),
+                # From the environment, so the key stays out of the command line.
+                "serve_api_key": os.environ.get("OHHO_SERVE_API_KEY", ""),
                 "use_sim_time": True,
                 "openvla_load_in_4bit": openvla_4bit,
             },
@@ -182,6 +184,9 @@ def _launch_setup(context, *args, **kwargs):
                     "ready_timeout_s": ready_timeout_s,
                     "world": world,
                     "layout": LaunchConfiguration("layout").perform(context),
+                    "record_video": _enabled(
+                        LaunchConfiguration("record_video").perform(context)
+                    ),
                     "plumbing": plumbing or model_type.startswith("reference_"),
                     "spawn_x": 0.20,
                     "spawn_y": 1.6575,
@@ -249,6 +254,11 @@ def generate_launch_description():
                 "layout",
                 default_value="standard",
                 description="low: the reachable platform the demonstrations use.",
+            ),
+            DeclareLaunchArgument(
+                "record_video",
+                default_value="false",
+                description="Save an MP4 of the policy's cameras for every trial.",
             ),
             DeclareLaunchArgument("camera_width", default_value="960"),
             DeclareLaunchArgument("camera_rate", default_value="30"),
