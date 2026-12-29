@@ -219,3 +219,18 @@ def test_serve_adapter_sends_both_cameras_and_state_and_resets():
         assert server.model_path == "checkpoints/b"
     finally:
         server.stop()
+
+
+def test_serve_gets_camera_frames_in_their_own_shape():
+    # Squeezing 16:9 into 4:3 before the server letterboxes it would show the
+    # model shapes that were not in its training data.
+    server = MockServeServer()
+    server.start()
+    try:
+        adapter = make_policy(
+            "serve", checkpoint="hf://mock/act", device="cpu", serve_url=server.base_url
+        )
+        assert adapter.resize_images is False
+        assert make_policy("reference_linear", checkpoint="random", device="cpu").resize_images
+    finally:
+        server.stop()

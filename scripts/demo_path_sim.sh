@@ -3,7 +3,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Build the workspace in a throwaway copy, then record the path demo or run
 # the scripted pick. Sim only. Pass "pick [episodes] [seed] [launch args]" for
-# the pick, e.g. "pick 20 1000 camera_width:=320 camera_rate:=15".
+# the pick, e.g. "pick 20 1000 camera_width:=320 camera_rate:=15", or
+# "eval [trials] [seed] [launch args]" to score a policy on the same scene, e.g.
+# "eval 20 5000 model_type:=serve serve_url:=http://host.docker.internal:8000".
 #
 #   docker run --rm --entrypoint bash \
 #     -v "$PWD":/repo:ro -v "$PWD/demo-out":/out omnibot-sim:test \
@@ -49,6 +51,15 @@ if [[ "${1:-path}" == "pick" ]]; then
     pick_place_layout:=low episodes:="${2:-1}" pick_place_seed:="${3:-237}" \
     output_dir:=/out/pick-dataset "${@:4}" > /out/pick.log 2>&1 || true
   grep -hE 'PICK_RESULT|SCRIPTED_VR_PICK|episode|scripted_vr_headset' /out/pick.log | tail -20
+  exit 0
+fi
+
+if [[ "${1:-path}" == "eval" ]]; then
+  export ROS_DOMAIN_ID=160
+  timeout "${EVAL_TIMEOUT:-28000}" ros2 launch omnibot_lerobot vla_gazebo_eval.launch.py \
+    layout:=low run_eval:=true trials:="${2:-10}" seed_start:="${3:-5000}" \
+    trial_timeout_s:=60.0 output_dir:=/out "${@:4}" > /out/eval.log 2>&1 || true
+  cat /out/vla_gazebo_eval.md
   exit 0
 fi
 

@@ -314,8 +314,10 @@ def test_cube_phases_follow_the_cube():
         grasp = next(phase for phase in phases if phase.name == "grasp")
         point = so101_reach.grasp_point(grasp.joints[:5])
         # World cube position seen from a base that faces -Y.
-        expected = (robot[1] - cube[1], cube[0] - robot[0], cube[2] + 0.01)
-        assert math.dist(point, expected) < 0.008
+        expected = (robot[1] - cube[1], cube[0] - robot[0])
+        assert math.dist(point[:2], expected) < 0.008
+        # 1 cm above the centre, and higher when the wrist has to tilt.
+        assert 0.005 < point[2] - cube[2] < 0.03
 
 
 def test_cube_phases_refuse_an_unreachable_cube():
@@ -359,3 +361,68 @@ def test_path_demo_graph_is_navigation_only():
     tasks = graph["subtasks"]
     assert [task["backend"] for task in tasks] == ["nav2"] * 3
     assert tasks[-1]["params"] == {"waypoint": "desk"}
+
+
+def test_plan_stays_inside_the_safety_joint_limits():
+    # teleop_safety and PolicyGuard clip there. A plan beyond it never settles.
+    from omnibot_lerobot import so101_reach
+    from omnibot_lerobot.scripted_vr_pick import GRIPPER_OPEN
+
+    assert (abs(so101_reach.LIMITS[1:4]) < 1.57).all()
+    assert GRIPPER_OPEN < 0.8
+
+
+def test_fixed_finger_clears_the_cube_and_the_table():
+    """The finger used to come straight down on the cube's edge."""
+    import math
+
+    from omnibot_lerobot import so101_reach
+    from omnibot_lerobot.scripted_vr_pick import ROBOT_FLOOR_Z, cube_phases
+
+    robot = (0.2, 1.6575, -math.pi / 2, ROBOT_FLOOR_Z)
+    # The second cube is far enough away to need a tilted wrist.
+    for cube in ((0.04, 1.33, 0.19, 0.1), (0.024, 1.262, 0.19, 0.3)):
+        phases = cube_phases(cube, (0.35, 1.3, 0.17, 0.0), robot)
+        joints = [p for p in phases if p.name == "reach"][-1].joints[:5]
+        pose = so101_reach.gripper_pose(joints)
+        point = so101_reach.grasp_point(joints)
+        # base_footprint is on the floor and the table top is at 0.17 m.
+        tip = point[2] - so101_reach.fingertip_drop(joints) + ROBOT_FLOOR_Z
+        assert 0.172 < tip < 0.185
+        # Cube centre in base_footprint: the robot faces -Y.
+        centre = (robot[1] - cube[1], cube[0] - robot[0], cube[2] - ROBOT_FLOOR_Z)
+        inner = pose[:3, :3] @ (-0.0105, 0.0, -0.09) + pose[:3, 3]
+        gap = float((centre - inner) @ pose[:3, 0])
+        assert gap - 0.02 > 0.004
+
+
+def test_robot_height_moves_the_plan():
+    import math
+
+    from omnibot_lerobot import so101_reach
+    from omnibot_lerobot.scripted_vr_pick import cube_phases
+
+    cube, bin_pose = (0.04, 1.33, 0.19, 0.1), (0.35, 1.3, 0.17, 0.0)
+    heights = []
+    for z in (0.0, 0.03):
+        phases = cube_phases(cube, bin_pose, (0.2, 1.6575, -math.pi / 2, z))
+        joints = [p for p in phases if p.name == "reach"][-1].joints[:5]
+        heights.append(so101_reach.grasp_point(joints)[2])
+    assert abs(heights[0] - heights[1] - 0.03) < 0.006
+
+
+def test_raw_frames_are_optional(tmp_path):
+    import numpy as np
+
+    pytest.importorskip("pyarrow")
+    frame = {
+        "observation.state": [0.0] * 9,
+        "action": [0.0] * 9,
+        "wrist_image": np.zeros((8, 8, 3), np.uint8),
+        "bev_image": np.zeros((8, 8, 3), np.uint8),
+    }
+    frames = [{**frame, "timestamp": i / 10} for i in range(3)]
+    for name, raw in (("kept", True), ("video", False)):
+        append_episode(tmp_path / name, frames, {"task": "t"}, 10, 0, raw_frames=raw)
+        assert len(list((tmp_path / name).rglob("*.npy"))) == (2 if raw else 0)
+        assert len(list((tmp_path / name).rglob("*.mp4"))) == 2
