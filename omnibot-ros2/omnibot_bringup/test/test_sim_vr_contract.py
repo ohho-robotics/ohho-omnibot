@@ -17,6 +17,7 @@ world:=flat so the drive is not blocked by apartment furniture. It checks:
 import math
 import os
 import subprocess
+import sys
 import time
 import unittest
 
@@ -32,6 +33,13 @@ from launch_ros.substitutions import FindPackageShare
 from nav_msgs.msg import Odometry
 from rcl_interfaces.srv import GetParameters
 from std_msgs.msg import Bool, String
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sim_isolation
+from sim_isolation import TestSimulatorStopped  # Runs after launch shuts down.
+
+# Before launch and rclpy start: both read the environment.
+sim_isolation.isolate("vr_contract", 83)
 
 
 REQUIRED_NODES = (
@@ -93,6 +101,7 @@ _LOGIC = _adapter_logic()
 
 
 def generate_test_description():
+    sim_isolation.require_clean_start()
     bringup = FindPackageShare("omnibot_bringup").find("omnibot_bringup")
     # The gate moved to sim_teleop.launch.py. vr:=true still brings up the
     # Quest cameras and web_video_server through sim.launch.py.
@@ -284,6 +293,7 @@ class TestSimVrContract(unittest.TestCase):
             f"missing_nodes={missing_nodes} missing_topics={missing_topics}"
         )
         self.assertTrue(nodes_ready, "sim VR nodes or topics did not appear")
+        sim_isolation.assert_single_simulator(self, self.node)
         for name in REQUIRED_NODES:
             self.assertEqual(
                 names.count(name),
