@@ -268,6 +268,9 @@ class TeleopRecorderNode(Node):
         self._base_teleop = None
         self._base_mux = None
         self._control_mode = "teleop"
+        # Reported by the muxes. None until the first report.
+        self._arm_mode = None
+        self._base_mode = None
 
         # ------------------------------------------------------------------
         # cv_bridge
@@ -407,6 +410,12 @@ class TeleopRecorderNode(Node):
         self.create_subscription(Twist, self.vr_base_command_topic, self._vr_base_cb, 10)
         self.create_subscription(Twist, self.vr_base_mux_topic, self._vr_base_mux_cb, 10)
         self.create_subscription(String, self.control_mode_topic, self._control_mode_cb, 10)
+        self.create_subscription(
+            String, "/arm/control_mode/active", self._arm_mode_active_cb, 10
+        )
+        self.create_subscription(
+            String, "/control_mode/active", self._base_mode_active_cb, 10
+        )
 
     def _vr_arm_cb(self, msg: JointState) -> None:
         positions = positions_for_joints(msg.name, msg.position)
@@ -427,6 +436,12 @@ class TeleopRecorderNode(Node):
         sample = twist_vector(msg.linear.x, msg.linear.y, msg.angular.z)
         if sample is not None:
             self._base_mux = sample
+
+    def _arm_mode_active_cb(self, msg: String) -> None:
+        self._arm_mode = msg.data or None
+
+    def _base_mode_active_cb(self, msg: String) -> None:
+        self._base_mode = msg.data or None
 
     def _control_mode_cb(self, msg: String) -> None:
         mode = normalize_control_mode(msg.data)
@@ -570,6 +585,8 @@ class TeleopRecorderNode(Node):
             follower=self.follower_positions,
             odom_twist=self.base_vel,
             prefer=self.vr_action_prefer,
+            arm_mode=self._arm_mode,
+            base_mode=self._base_mode,
         )
         return sample
 

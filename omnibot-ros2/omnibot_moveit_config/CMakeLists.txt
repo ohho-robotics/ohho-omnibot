@@ -20,11 +20,19 @@ if(BUILD_TESTING)
     test/test_moveit_config_files.py
     TIMEOUT 60
   )
-  # Headless mock hardware. The ros CI job runs this. sim-smoke does not.
-  add_launch_test(
-    test/test_moveit_plan_execute.py
-    TIMEOUT 420
-  )
+  if("$ENV{OMNIBOT_SIM_SMOKE}" STREQUAL "1")
+    # Gazebo with the muxes. Only the sim-smoke CI job runs this.
+    add_launch_test(
+      test/test_drive_while_moveit_holds.py
+      TIMEOUT 420
+    )
+  else()
+    # Headless mock hardware. The ros CI job runs this. sim-smoke does not.
+    add_launch_test(
+      test/test_moveit_plan_execute.py
+      TIMEOUT 420
+    )
+  endif()
 endif()
 
 install(FILES .setup_assistant

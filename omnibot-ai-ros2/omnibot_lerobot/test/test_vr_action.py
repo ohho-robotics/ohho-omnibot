@@ -402,3 +402,21 @@ class TestSyntheticVrDataset:
         assert episode["robot_kind"] == "sim"
         assert episode["sim_world"] == "warehouse"
         assert episode["task"] == "pick up the cup"
+
+
+def test_a_part_that_is_not_hand_driven_is_never_recorded_as_hand_driven():
+    """Driving by hand while MoveIt or a policy moves the arm."""
+    sample = assemble_vr_sample(
+        arm_teleop=None,
+        arm_mux=MUX_ARM,
+        base_teleop=None,
+        base_mux=MUX_BASE,
+        control_mode="teleop",
+        follower=FOLLOWER,
+        odom_twist=ODOM,
+        arm_mode="moveit",
+        base_mode="teleop",
+    )
+    assert sample.arm_source == "none"
+    assert np.allclose(sample.action[:6], 0.0)
+    assert sample.base_source == "mux"

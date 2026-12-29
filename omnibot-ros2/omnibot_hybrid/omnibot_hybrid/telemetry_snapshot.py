@@ -257,6 +257,18 @@ def map_arm_mode(
     return "idle"
 
 
+def map_arm_control(arm_control: Optional[str], *, arm_present: bool) -> str:
+    """``/arm/control_mode/active`` string to a schema arm mode."""
+    if not arm_present:
+        return "not_present"
+    mode = arm_control.strip().lower() if isinstance(arm_control, str) else ""
+    if mode in ("teleop", "hold"):
+        return mode
+    if mode in ("policy", "rl_arm", "moveit"):
+        return "auto"
+    return "idle"
+
+
 def map_estop_deadman(raw: Optional[Mapping[str, Any]]) -> tuple[dict[str, Any], bool, bool]:
     """Map ``/ohho/safety/state`` onto ``estop`` and ``deadman``.
 
@@ -539,10 +551,20 @@ def _mode_state(
         "base": map_base_mode(control_text),
         "arm": map_arm_mode(control_text, arm_text, arm_present=arm_present),
     }
+    # The arm mux states the arm mode outright. The older pair of topics is
+    # only a guess once base and arm have separate modes.
+    own = _sample(sources, "arm_control")
+    if own is not None and isinstance(own.get("data"), str):
+        mode["arm"] = map_arm_control(own["data"], arm_present=arm_present)
+    else:
+        own = None
     ages: dict[str, float] = {}
     if control is not None and control_text is not None:
         ages["mode.base"] = _age(now, control["t"])
-    arm_age = _arm_age(now, control, control_text, arm, arm_text, arm_present)
+    if own is not None:
+        arm_age = _age(now, own["t"]) if arm_present else None
+    else:
+        arm_age = _arm_age(now, control, control_text, arm, arm_text, arm_present)
     if arm_age is not None:
         ages["mode.arm"] = arm_age
     if ages:

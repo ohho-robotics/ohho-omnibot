@@ -10,7 +10,7 @@ Moved from the top-level README. Back to [README](../README.md).
 
 In `policy_node`, inference guards enforce that missing or black camera frames (wrist or BEV) refuse publication with a throttled warning, actions from `select_action` taking longer than the policy period (1 / `policy_hz`) are dropped as stale, and arm command deltas are clamped to the same `MAX_JOINT_DELTA_RAD` (0.15 rad/cycle) limit as the driver. `policy_node` publishes `/arm/joint_commands/policy`.
 
-The decisions above are unit-tested without ROS and without the arm (`pytest omnibot-ros2/omnibot_arm/test omnibot-ai-ros2/omnibot_lerobot/test omnibot-ros2/omnibot_bringup/test/test_teleop_default.py omnibot-ros2/omnibot_bringup/test/test_teleop_safety.py omnibot-ros2/omnibot_bringup/test/test_stop_latch.py`). Feetech bus writes, `ros2 launch`, and real model inference on hardware were not run for this behavior. Position servos only; there is no force control.
+The decisions above are unit-tested without ROS and without the arm (`pytest omnibot-ros2/omnibot_arm/test omnibot-ai-ros2/omnibot_lerobot/test omnibot-ros2/omnibot_bringup/test/test_teleop_default.py omnibot-ros2/omnibot_bringup/test/test_teleop_safety.py omnibot-ros2/omnibot_bringup/test/test_stop_latch.py omnibot-ros2/omnibot_bringup/test/test_separate_control.py`). Feetech bus writes, `ros2 launch`, and real model inference on hardware were not run for this behavior. Position servos only; there is no force control.
 
 ## Emergency stop release
 
@@ -31,6 +31,48 @@ ros2 service call /ohho/estop_reset std_srvs/srv/Trigger
 ```
 
 The reset needs `teleop_safety`. A launch that starts one of these nodes without it, such as `yahboom_base_control.launch.py`, `policy_inference.launch.py`, or `rl_inference.launch.py` on its own, stays stopped until that node is restarted. `sim.launch.py` starts none of these nodes: its ros2_control adapter still resumes when `/emergency_stop` goes false.
+
+## Separate base and arm control
+
+`/control_mode` sets the base and the arm together, as before. Two more topics set one part and leave the other alone:
+
+| Topic | Values |
+|---|---|
+| `/base/control_mode` | `teleop`, `nav2`, `vla`, `rl_nav`, `hold` |
+| `/arm/control_mode` | `teleop`, `policy`, `rl_arm`, `moveit`, `hold` |
+
+`hold` passes no commands for that part. The next `/control_mode` message puts both parts back together. An emergency stop puts both parts in `teleop`, and only `teleop` and `hold` are accepted until the reset. The modes in effect are on `/control_mode/active` (base) and `/arm/control_mode/active` (arm). `/arm/cmd_mode` only chooses between `policy` and `rl_arm` for the paired modes.
+
+While the parts have separate modes, the arm limits the base. `cmd_vel_mux` publishes the limit on `/base/limit/active`:
+
+| Limit | When | Effect |
+|---|---|---|
+| `locked` | The arm got a command in the last 0.5 s and is outside its carry pose, or `/arm/activity` is older than 0.5 s | The base is zeroed at once and held |
+| `slow` | Any other time | At most 0.10 m/s and 0.50 rad/s, in the same direction |
+| `free` | Both parts are hand-driven, or both follow `/control_mode` | The usual limits |
+
+If only one mux received a mode message, the modes differ in fact and the same limits apply. The carry pose is the `carry` state in [`mecanum_bot.srdf`](../omnibot-ros2/omnibot_moveit_config/config/mecanum_bot.srdf), within 0.15 rad per joint. The gripper may be in any position.
+
+MoveIt moves the arm only in arm mode `moveit`. `moveit_arm_gate` serves MoveIt's trajectory actions and streams them on `/arm/joint_commands/moveit` through `arm_cmd_mux`. A mode change or a stop ends the running trajectory, and it does not resume.
+
+## One person in control
+
+A client can claim control. Until it lets go, `teleop_safety` accepts driving, arm, mode and mission commands from that client only.
+
+1. Publish `{"action": "claim", "client": "<id>", "name": "<label>"}` on `/ohho/control/request`. `take` takes over from someone else. `release` lets go.
+2. Read `client` and `ticket` from `/ohho/control/state` (latched). The claim worked when `client` is your own id.
+3. Publish commands on `/ohho/control/command` with the ticket and a `seq` that goes up every time: `{"client", "ticket", "seq", "twist": [vx, vy, wz], "joints": {"arm_...": rad}, "mode", "base", "arm", "mission"}`. Everything after `seq` is optional. A command with one bad field is ignored as a whole.
+
+- **Old commands.** A wrong ticket, or a `seq` that is not higher than the last one, is ignored.
+- **Silence.** Hand driving stops after 300 ms, as without control. After 10 s of silence control is free again. A command with no optional fields keeps control.
+- **Take-over.** Hand driving is zeroed and no mode changes. The new stick has to be at rest once before it moves the base.
+- **While someone is in control.** `/control_mode`, `/base/control_mode`, `/arm/control_mode`, `/arm/cmd_mode`, `/mission/command`, and the raw teleop and heartbeat topics are ignored. That includes missions from the agent.
+- **Anyone can stop.** `/emergency_stop` and `/mission/cancel` always work, for everyone. `/ohho/estop_reset` has no client id, so anyone can also call it.
+- **Nobody in control.** Every existing topic works as before.
+
+The ticket keeps well-behaved clients from getting in each other's way. It is not a password: any client on the ROS network can read it. Access to the robot is still decided by the gateway and the network.
+
+These rules are unit-tested, and [`test_drive_while_moveit_holds.py`](../omnibot-ros2/omnibot_moveit_config/test/test_drive_while_moveit_holds.py) runs them in Gazebo in the `sim-smoke` job. They have not run on a real robot.
 
 ## cmd_vel source staleness (OHH-195)
 

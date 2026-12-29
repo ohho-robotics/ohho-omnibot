@@ -83,6 +83,16 @@ The flagship stack coordinates motion, perception, and state through a multiplex
 |---|---|---|---|---|
 | `/control_mode` | `std_msgs/msg/String` | `mission_planner` / User | `cmd_vel_mux`, `arm_cmd_mux` | Mode selector (`teleop`, `nav2`, `vla`, `rl_nav`) |
 | `/control_mode/active` | `std_msgs/msg/String` | `cmd_vel_mux` | Mission / Telemetry | Confirmed active multiplexer mode |
+| `/base/control_mode` | `std_msgs/msg/String` | client | `cmd_vel_mux` | Base mode only: `teleop`, `nav2`, `vla`, `rl_nav`, `hold` |
+| `/arm/control_mode` | `std_msgs/msg/String` | client | `arm_cmd_mux` | Arm mode only: `teleop`, `policy`, `rl_arm`, `moveit`, `hold` |
+| `/arm/control_mode/active` | `std_msgs/msg/String` | `arm_cmd_mux` | clients | The arm mode in effect |
+| `/arm/activity` | `std_msgs/msg/String` | `arm_cmd_mux` | `cmd_vel_mux` | JSON: arm mode, working, in carry pose |
+| `/base/limit/active` | `std_msgs/msg/String` | `cmd_vel_mux` | clients | `free`, `slow`, `locked` |
+| `/arm/joint_commands/moveit` | `sensor_msgs/msg/JointState` | `moveit_arm_gate` | `arm_cmd_mux` | Arm mode `moveit`, e-stop clear |
+| `/ohho/control/request` | `std_msgs/msg/String` | client | `teleop_safety` | JSON: claim, take, release control |
+| `/ohho/control/command` | `std_msgs/msg/String` | client in control | `teleop_safety` | JSON with ticket and sequence number |
+| `/ohho/control/state` | `std_msgs/msg/String` | `teleop_safety` | clients, muxes, `mission_planner` | Latched JSON: who is in control |
+| `/ohho/control/grant` | `std_msgs/msg/String` | `teleop_safety`, `mission_planner` | muxes, `mission_planner` | Accepted modes and missions while someone is in control |
 | `/emergency_stop` | `std_msgs/msg/Bool` | User / UI / Monitor | Muxes, `mission_planner`, base driver, `arm_driver_node` | Latches zero-velocity stop until `/ohho/estop_reset`, and arm torque drop until `/arm/enable` |
 | `/mission/command` | `std_msgs/msg/String` | Agent / Orchestrator | `mission_planner` | Compound missions (e.g. `navigate:kitchen,vla:find cup`) |
 | `/mission/status` | `std_msgs/msg/String` | `mission_planner` | User / Telemetry | Execution progress of composite mission |

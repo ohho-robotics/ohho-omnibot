@@ -44,6 +44,12 @@ def test_the_three_copies_are_identical():
         assert copy.read_text("utf-8") == source, copy
 
 
+def test_both_copies_of_the_control_grant_are_identical():
+    source = HYBRID_ROOT / "omnibot_hybrid" / "control_grant.py"
+    copy = RL_ROOT / "omnibot_rl" / "control_grant.py"
+    assert copy.read_text("utf-8") == source.read_text("utf-8")
+
+
 class Robot:
     """The safety gate and both muxes, wired by the topics they share."""
 

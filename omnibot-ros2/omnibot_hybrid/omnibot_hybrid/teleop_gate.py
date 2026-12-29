@@ -381,6 +381,13 @@ class TeleopGate:
             self._sync(stamp)
             return Outcome(ok=True, message="e-stop reset")
 
+    def control_changed(self, event: str, client: Optional[str]) -> Outcome:
+        """Zero hand driving when a different person takes control."""
+        with self._lock:
+            self._stop_motion()
+            self._audit(event, client=client)
+            return Outcome(twist=_ZERO)
+
     def command_velocity(
         self,
         vx: Any,

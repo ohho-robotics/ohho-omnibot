@@ -186,6 +186,7 @@ def test_srdf_groups_states_and_virtual_joint():
     expected = {
         ("home", "arm"),
         ("ready", "arm"),
+        ("carry", "arm"),
         ("gripper_open", "gripper"),
         ("gripper_closed", "gripper"),
     }
@@ -296,6 +297,29 @@ def test_joint_limits_are_the_tighter_of_urdf_and_arm_params():
         assert entry["max_acceleration"] == pytest.approx(entry["max_velocity"])
     gripper_velocity = bringup["gripper_controller"]["ros__parameters"]["max_velocity"]
     assert limits["arm_gripper"]["max_velocity"] == pytest.approx(gripper_velocity)
+
+
+def test_robot_launch_sends_moveit_through_the_arm_mux():
+    """MoveIt must not reach the arm controllers directly on the robot."""
+    gated = _load(PKG / "config" / "moveit_controllers_gated.yaml")
+    manager = gated["moveit_simple_controller_manager"]
+    assert manager["controller_names"] == ["moveit_arm", "moveit_gripper"]
+    assert manager["moveit_arm"]["joints"] == ARM_CHAIN
+    gate = (
+        REPO / "omnibot-ai-ros2/omnibot_rl/omnibot_rl/moveit_arm_gate.py"
+    ).read_text(encoding="utf-8")
+    for name in manager["controller_names"]:
+        assert f'"/{name}/{manager[name]["action_ns"]}"' in gate
+    robot = (PKG / "launch" / "move_group.launch.py").read_text(encoding="utf-8")
+    assert "GATED_CONTROLLERS" in robot
+    assert "DIRECT_CONTROLLERS" not in robot
+    assert 'executable="moveit_arm_gate"' in robot
+
+
+def test_moveit_does_not_publish_a_second_robot_description():
+    """The controller manager uses whichever description arrives first."""
+    text = (PKG / "launch" / "moveit_config.py").read_text(encoding="utf-8")
+    assert "publish_robot_description=False" in text
 
 
 def test_kinematics_and_planners():

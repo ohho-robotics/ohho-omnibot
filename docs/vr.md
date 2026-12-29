@@ -31,13 +31,23 @@ On the robot, `yahboom_driver` reads `/cmd_vel/out` the same way. `teleop_safety
 | `/cmd_vel/rl` | `geometry_msgs/Twist` | RL nav | `cmd_vel_mux` | mode `rl_nav` |
 | `/cmd_vel/out` | `geometry_msgs/Twist` | `cmd_vel_mux` | robot driver; Gazebo via the VR bridge | the selected source |
 | `/control_mode` | `std_msgs/String` | client or mission planner | both muxes | `teleop`, `nav2`, `vla`, `rl_nav` |
-| `/control_mode/active` | `std_msgs/String` | `cmd_vel_mux` | clients | the mode in effect |
+| `/control_mode/active` | `std_msgs/String` | `cmd_vel_mux` | clients | the base mode in effect |
 | `/arm/joint_commands/policy` | `sensor_msgs/JointState` | `policy_node` | `arm_cmd_mux` | `vla` or `nav2`, arm source `policy`, e-stop clear |
 | `/arm/joint_commands` | `sensor_msgs/JointState` | deprecated alias of the policy input | `arm_cmd_mux` | same gate as the policy topic |
 | `/arm/joint_commands/rl` | `sensor_msgs/JointState` | RL arm | `arm_cmd_mux` | `rl_nav`, arm source `rl_arm`, e-stop clear |
 | `/arm/joint_commands/out` | `sensor_msgs/JointState` | `arm_cmd_mux` | arm driver | the selected arm source |
 | `/arm/cmd_mode` | `std_msgs/String` | client | `arm_cmd_mux` | `policy` or `rl_arm` after leaving teleop |
 | `/arm/cmd_mode/active` | `std_msgs/String` | `arm_cmd_mux` | clients | arm source preference |
+| `/base/control_mode` | `std_msgs/String` | client | `cmd_vel_mux` | base mode only: `teleop`, `nav2`, `vla`, `rl_nav`, `hold` |
+| `/arm/control_mode` | `std_msgs/String` | client | `arm_cmd_mux` | arm mode only: `teleop`, `policy`, `rl_arm`, `moveit`, `hold` |
+| `/arm/control_mode/active` | `std_msgs/String` | `arm_cmd_mux` | clients | the arm mode in effect |
+| `/arm/activity` | `std_msgs/String` | `arm_cmd_mux` | `cmd_vel_mux` | JSON: arm mode, working, in carry pose |
+| `/base/limit/active` | `std_msgs/String` | `cmd_vel_mux` | clients | `free`, `slow`, `locked` |
+| `/arm/joint_commands/moveit` | `sensor_msgs/JointState` | `moveit_arm_gate` | `arm_cmd_mux` | arm mode `moveit`, e-stop clear |
+| `/ohho/control/request` | `std_msgs/String` | client | `teleop_safety` | JSON: claim, take, release control |
+| `/ohho/control/command` | `std_msgs/String` | client in control | `teleop_safety` | JSON with ticket and sequence number |
+| `/ohho/control/state` | `std_msgs/String` | `teleop_safety` | clients, muxes, `mission_planner` | latched JSON: who is in control |
+| `/ohho/control/grant` | `std_msgs/String` | `teleop_safety`, `mission_planner` | muxes, `mission_planner` | accepted modes and missions while someone is in control |
 | `/odom` | `nav_msgs/Odometry` | Gazebo bridge or the base | Nav2, clients | |
 | `/scan` | `sensor_msgs/LaserScan` | Gazebo bridge or the depth scan | Nav2, clients | |
 | `/imu` | `sensor_msgs/Imu` | Gazebo bridge or the base | clients | |
@@ -54,7 +64,7 @@ On the robot, `yahboom_driver` reads `/cmd_vel/out` the same way. `teleop_safety
 | `/ohho/telemetry` | `std_msgs/String` | `telemetry_aggregator` | VR HUD | 20 Hz, `sim:=false` on the robot |
 | `/ohho/descriptor` | `std_msgs/String` | `ohho_descriptor` | clients | latched JSON when OHH-214 is installed |
 
-Startup mode is `teleop`. Switching `/control_mode` publishes one zero Twist on `/cmd_vel/out` in that callback. A stale active source is zeroed by the mux watchdog (0.3 s, wall clock) described in [safety.md](safety.md).
+Startup mode is `teleop`. Switching `/control_mode` publishes one zero Twist on `/cmd_vel/out` in that callback. A stale active source is zeroed by the mux watchdog (0.3 s, wall clock) described in [safety.md](safety.md). Separate base and arm modes, and how one client takes control, are in [safety.md](safety.md#separate-base-and-arm-control).
 
 Publishing `/cmd_vel/teleop` moves the simulated base only in teleop. Publishing `/emergency_stop` true stops it. The headless check is [`test_sim_vr_contract.py`](../omnibot-ros2/omnibot_bringup/test/test_sim_vr_contract.py). It launches `sim_teleop.launch.py` with `vr:=true` and `world:=flat` so the drive is clear of the apartment furniture. The `sim-smoke` job runs it. [`test_sim_vr_launch.py`](../omnibot-ros2/omnibot_bringup/test/test_sim_vr_launch.py) is the CPU check that the GPU profile still forces the Quest cameras and does not start the gate.
 
