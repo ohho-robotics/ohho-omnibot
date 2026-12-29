@@ -167,6 +167,8 @@ class TeleopRecorderNode(Node):
         self.declare_parameter("output_dir", "~/datasets/mobile_manipulation")
         self.declare_parameter("repo_id", "local/mobile_manipulation")
         self.declare_parameter("record_hz", 30.0)
+        # Uncompressed .npy copies of the video, for the quality filter.
+        self.declare_parameter("raw_frames", True)
         self.declare_parameter("episode_timeout_s", 60.0)
         self.declare_parameter("joy_record_button", 7)  # Xbox RB
         self.declare_parameter("joy_discard_button", 6)  # Xbox LB
@@ -612,7 +614,9 @@ class TeleopRecorderNode(Node):
             else np.zeros((240, 320, 3), dtype=np.uint8)
         )
 
-        captured_at = time.time()
+        # The node clock is Gazebo time in simulation, so a slow sim does not
+        # stretch the timestamps. Without use_sim_time it is the system clock.
+        captured_at = self.get_clock().now().nanoseconds * 1e-9
         frame = {
             "state": full_state.astype(np.float32),
             "action": full_action.astype(np.float32),
@@ -813,6 +817,7 @@ class TeleopRecorderNode(Node):
             fps=max(int(round(float(self.record_hz))), 1),
             episode_index=int(self.episode_index),
             repo_id=self.repo_id,
+            raw_frames=bool(self.get_parameter("raw_frames").value),
         )
         self.get_logger().info(
             "VR episode metadata "

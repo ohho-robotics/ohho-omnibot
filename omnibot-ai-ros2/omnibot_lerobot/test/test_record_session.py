@@ -279,6 +279,12 @@ def _install_ros_stubs():
         def get_logger(self):
             return self._logger
 
+        def get_clock(self):
+            # The system clock, as rclpy gives without use_sim_time.
+            clock = MagicMock()
+            clock.now.side_effect = lambda: MagicMock(nanoseconds=time.time_ns())
+            return clock
+
         def create_publisher(self, msg_type, topic, qos):
             pub = MagicMock()
             self._publishers[topic] = {"pub": pub, "qos": qos, "type": msg_type}

@@ -227,6 +227,11 @@ def _launch_sim(context, *args, **kwargs):
     bridge_config = os.path.join(bringup, "config", bridge_name)
     controllers = os.path.join(bringup, "config", "controllers.yaml")
 
+    # The low scene is the graspable one, so it also gets finger collisions.
+    fingers = _enabled(LaunchConfiguration("pick_place").perform(context)) and (
+        LaunchConfiguration("pick_place_layout").perform(context).strip() == "low"
+    )
+
     robot_desc = ParameterValue(
         Command(
             [
@@ -241,7 +246,12 @@ def _launch_sim(context, *args, **kwargs):
                 f" controllers_file:={controllers}",
                 # Sim plant only. The xacro default stays the STS3215 rating.
                 " gz_arm_effort:=10",
-                " gz_gripper_effort:=0.8",
+                # The low scene's fingers and pick were tuned with the arm's effort.
+                f" gz_gripper_effort:={'10' if fingers else '0.8'}",
+                f" grasp_fingers:={'true' if fingers else 'false'}",
+                f" task_cameras:={'true' if fingers else 'false'}",
+                f" vr_camera_width:={int(LaunchConfiguration('vr_camera_width').perform(context))}",
+                f" vr_camera_rate:={int(LaunchConfiguration('vr_camera_rate').perform(context))}",
             ]
         ),
         value_type=str,
@@ -384,7 +394,13 @@ def _launch_sim(context, *args, **kwargs):
         seed = spawn_api.parse_seed(LaunchConfiguration("pick_place_seed").perform(context))
         world_name = spawn_api.world_name_for(world_key, world_path)
         models_dir = os.path.join(bringup, "models")
-        plan = spawn_api.spawn_plan(True, seed, models_dir, world_name)
+        plan = spawn_api.spawn_plan(
+            True,
+            seed,
+            models_dir,
+            world_name,
+            LaunchConfiguration("pick_place_layout").perform(context),
+        )
         spawners = [
             Node(
                 package="ros_gz_sim",
@@ -566,6 +582,20 @@ def generate_launch_description():
                 default_value="0",
                 description="Integer seed for the cube and bin poses. Ignored unless pick_place is true.",
             ),
+            DeclareLaunchArgument(
+                "pick_place_layout",
+                default_value="standard",
+                description=(
+                    "standard keeps the 0.73 m table. low uses a 0.17 m platform that "
+                    "the SO-101 can reach. Ignored unless pick_place is true."
+                ),
+            ),
+            DeclareLaunchArgument(
+                "vr_camera_width",
+                default_value="960",
+                description="Width of the vr:=true cameras in pixels, 16:9. Smaller renders faster.",
+            ),
+            DeclareLaunchArgument("vr_camera_rate", default_value="30"),
             DeclareLaunchArgument(
                 "cmd_vel_from_mux",
                 default_value="false",

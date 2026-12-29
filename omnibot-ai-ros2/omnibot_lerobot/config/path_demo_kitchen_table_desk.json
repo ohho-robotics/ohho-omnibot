@@ -1,0 +1,40 @@
+{
+  "schema": "ohho.taskgraph/v1",
+  "subtasks": [
+    {
+      "id": "go-kitchen",
+      "depends_on": [],
+      "backend": "nav2",
+      "params": {"waypoint": "kitchen"},
+      "preconditions": ["The apartment map is loaded and Nav2 is active."],
+      "success_check": "NavigateToPose to the kitchen waypoint reports succeeded."
+    },
+    {
+      "id": "approach-pick",
+      "depends_on": ["go-kitchen"],
+      "backend": "nav2",
+      "params": {
+        "x": 0.2,
+        "y": 1.6575,
+        "yaw": -1.5707963267948966,
+        "frame_id": "map",
+        "label": "pick_table"
+      },
+      "preconditions": ["The pick table is spawned at (0.20, 1.15)."],
+      "success_check": "NavigateToPose to the pick-table approach pose reports succeeded."
+    },
+    {
+      "id": "return-bench",
+      "depends_on": ["approach-pick"],
+      "backend": "nav2",
+      "params": {"waypoint": "desk"},
+      "preconditions": ["The desk waypoint is the named pose nearest the desk."],
+      "success_check": "NavigateToPose to the desk waypoint reports succeeded."
+    }
+  ],
+  "router": {
+    "reason": "Navigation-only demo: kitchen, pick table, desk. No policy step.",
+    "confidence": 1.0
+  },
+  "source": "manual"
+}

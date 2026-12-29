@@ -14,6 +14,14 @@
     <!-- use_sim loads gz_ros2_control. use_mock is the CI GenericSystem.
          controllers_file is controllers.yaml for the gz plugin only. -->
     <xacro:arg name="use_sim" default="false"/>
+    <!-- Sim grasping of the 4 cm cube in the low scene. Swaps the finger
+         collision boxes for a pair that is parallel at the width of that
+         cube. Off by default. -->
+    <xacro:arg name="grasp_fingers" default="false"/>
+    <xacro:arg name="task_cameras" default="false"/>
+    <!-- Width in pixels (16:9) and rate of the vr_cameras streams. -->
+    <xacro:arg name="vr_camera_width" default="960"/>
+    <xacro:arg name="vr_camera_rate" default="30"/>
     <xacro:arg name="use_mock" default="false"/>
     <xacro:arg name="controllers_file" default=""/>
     <xacro:arg name="calibration_file" default=""/>
@@ -25,9 +33,9 @@
     <xacro:property name="front_cam_width" value="640"/>
     <xacro:property name="front_cam_height" value="480"/>
     <xacro:property name="front_cam_rate" value="30"/>
-    <xacro:property name="vr_cam_width" value="960"/>
-    <xacro:property name="vr_cam_height" value="540"/>
-    <xacro:property name="vr_cam_rate" value="30"/>
+    <xacro:property name="vr_cam_width" value="$(arg vr_camera_width)"/>
+    <xacro:property name="vr_cam_height" value="${int(vr_cam_width * 9 / 16)}"/>
+    <xacro:property name="vr_cam_rate" value="$(arg vr_camera_rate)"/>
     <xacro:if value="$(arg minimal_sensors)">
         <xacro:property name="enable_extra_cameras" value="false"/>
         <xacro:property name="front_cam_width" value="160"/>
@@ -643,7 +651,8 @@
     <xacro:arg name="gz_arm_effort" default="${sts3215_effort}"/>
     <!-- The gripper has its own limit. With the extra arm effort above, the
          jaw forces a cup out of the fingers in simulation instead of
-         stopping on it. sim.launch.py passes 0.8, which grips and lifts one. -->
+         stopping on it. sim.launch.py passes 0.8, which grips and lifts one.
+         With grasp_fingers it passes 10, which that scene was tuned with. -->
     <xacro:arg name="gz_gripper_effort" default="${sts3215_effort}"/>
 
     <!-- Pedestal envelope copied by apriltag_mounts.Chassis for tag
@@ -808,13 +817,21 @@
             <origin xyz="0 0 -0.015" rpy="0 0 0"/>
             <geometry><box size="0.060 0.040 0.055"/></geometry>
         </collision>
-        <!-- Fixed finger. Without it an object passes through the finger, so
-             nothing can be gripped in simulation. Its inner face slants as
-             on the mesh, from x = -0.0083 at the tip to -0.0133. -->
-        <collision>
-            <origin xyz="-0.0206 0 -0.0700" rpy="0 -0.111 0"/>
-            <geometry><box size="0.018 0.016 0.066"/></geometry>
-        </collision>
+        <xacro:unless value="$(arg grasp_fingers)">
+            <!-- Fixed finger. Without it an object passes through the finger, so
+                 nothing can be gripped in simulation. Its inner face slants as
+                 on the mesh, from x = -0.0083 at the tip to -0.0133. -->
+            <collision>
+                <origin xyz="-0.0206 0 -0.0700" rpy="0 -0.111 0"/>
+                <geometry><box size="0.018 0.016 0.066"/></geometry>
+            </collision>
+        </xacro:unless>
+        <xacro:if value="$(arg grasp_fingers)">
+            <collision name="fixed_finger">
+                <origin xyz="-0.0145 0 -0.075" rpy="0 0 0"/>
+                <geometry><box size="0.008 0.016 0.060"/></geometry>
+            </collision>
+        </xacro:if>
         <inertial>
             <origin xyz="0.000213627 0.000245138 -0.025187" rpy="0 0 0"/>
             <mass value="0.087"/>
@@ -850,12 +867,22 @@
     <!-- MOVING JAW -->
     <link name="arm_moving_jaw_link">
         <xacro:so101_visual stl="moving_jaw_so101_v1.stl" xyz="-5.55112e-17 -5.55112e-17 0.0189" rpy="9.53145e-17 6.93889e-18 1.24077e-24" material="arm_white"/>
-        <collision>
-            <!-- The finger from the hinge to the tip. Its inner face is at
-                 x = -0.0083, as on the mesh. -->
-            <origin xyz="-0.0013 -0.0460 0.0189" rpy="0 0 0"/>
-            <geometry><box size="0.014 0.070 0.016"/></geometry>
-        </collision>
+        <xacro:unless value="$(arg grasp_fingers)">
+            <collision>
+                <!-- The finger from the hinge to the tip. Its inner face is at
+                     x = -0.0083, as on the mesh. -->
+                <origin xyz="-0.0013 -0.0460 0.0189" rpy="0 0 0"/>
+                <geometry><box size="0.014 0.070 0.016"/></geometry>
+            </collision>
+        </xacro:unless>
+        <xacro:if value="$(arg grasp_fingers)">
+            <collision name="moving_finger">
+                <!-- Parallel to the fixed finger at 0.3 rad, where the
+                     fingers are one 4 cm cube apart. -->
+                <origin xyz="-0.0056 -0.0596 0.019" rpy="0 0 -0.3"/>
+                <geometry><box size="0.008 0.050 0.016"/></geometry>
+            </collision>
+        </xacro:if>
         <inertial>
             <origin xyz="-0.00157495 -0.0300244 0.0192755" rpy="0 0 0"/>
             <mass value="0.012"/>
@@ -895,10 +922,25 @@
             <inertia ixx="1e-6" ixy="0" ixz="0" iyy="1e-6" iyz="0" izz="1e-6"/>
         </inertial>
     </link>
+    <!-- task_cameras:=true aims both cameras at the pick workspace. The
+         default wrist mount looks past the fingers, and the default overhead
+         view makes a 4 cm cube a few pixels wide. The overhead camera has no
+         counterpart on the real robot. -->
+    <xacro:property name="wrist_cam_xyz" value="0.030 0 0.025"/>
+    <xacro:property name="wrist_cam_rpy" value="0 ${PI/6} 0"/>
+    <xacro:property name="bev_cam_xyz" value="0 0 2.2"/>
+    <xacro:property name="bev_cam_hfov" value="2.094"/>
+    <xacro:if value="$(arg task_cameras)">
+        <!-- Beside the gripper, looking down the fingers at the grasp point. -->
+        <xacro:property name="wrist_cam_xyz" value="0 0.070 -0.010"/>
+        <xacro:property name="wrist_cam_rpy" value="0 0.817 -1.436"/>
+        <xacro:property name="bev_cam_xyz" value="0.35 -0.02 0.9"/>
+        <xacro:property name="bev_cam_hfov" value="0.8"/>
+    </xacro:if>
     <joint name="wrist_camera_joint" type="fixed">
         <parent link="arm_gripper_link"/>
         <child link="wrist_camera_link"/>
-        <origin xyz="0.030 0 0.025" rpy="0 ${PI/6} 0"/>
+        <origin xyz="${wrist_cam_xyz}" rpy="${wrist_cam_rpy}"/>
     </joint>
 
     <!-- Quest camera sensor. 960x540 @ 30 Hz from vr_cam_* above.
@@ -959,13 +1001,13 @@
         <joint name="bev_camera_joint" type="fixed">
             <parent link="base_link"/>
             <child link="bev_camera_link"/>
-            <origin xyz="0 0 2.2" rpy="0 ${PI/2} 0"/>
+            <origin xyz="${bev_cam_xyz}" rpy="0 ${PI/2} 0"/>
         </joint>
         <xacro:quest_camera_sensor
             link_name="bev_camera_link"
             sensor_name="bev_camera_sensor"
             topic="/camera/base/bev/image_raw"
-            hfov="2.094"
+            hfov="${bev_cam_hfov}"
             clip_near="0.05"
             clip_far="8.0"/>
 
