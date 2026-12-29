@@ -49,6 +49,37 @@ MIN_CENTER_GAP_M = 0.16
 
 
 @dataclass(frozen=True)
+class Scene:
+    """Table model, its height, and the seeded cube and bin ranges."""
+
+    table_file: str
+    table_center_z: float
+    table_top_z: float
+    cube_x: tuple[float, float]
+    cube_y: tuple[float, float]
+    bin_x: tuple[float, float]
+    bin_y: tuple[float, float]
+
+
+# "standard" is the original scene. "low" puts the cube and bin where the
+# SO-101 can reach them from the approach pose at (0.20, 1.6575).
+LAYOUTS = {
+    "standard": Scene(
+        f"{TABLE_NAME}.sdf", TABLE_CENTER_Z, TABLE_TOP_Z, CUBE_X, CUBE_Y, BIN_X, BIN_Y
+    ),
+    "low": Scene(
+        f"{TABLE_NAME}_low.sdf",
+        0.09,
+        0.17,
+        (-0.02, 0.10),
+        (1.26, 1.34),
+        (0.32, 0.38),
+        (1.28, 1.32),
+    ),
+}
+
+
+@dataclass(frozen=True)
 class SpawnPose:
     """One model spawned by ros_gz_sim create."""
 
@@ -104,24 +135,33 @@ def world_name_for(world_key, world_path) -> str:
     return match.group(1)
 
 
-def layout_for_seed(seed) -> PickPlaceLayout:
+def scene_for(name) -> Scene:
+    """The named scene. Blank means standard."""
+    key = str(name).strip() or "standard"
+    if key not in LAYOUTS:
+        raise ValueError(f"pick_place_layout must be one of {sorted(LAYOUTS)}, got {name!r}")
+    return LAYOUTS[key]
+
+
+def layout_for_seed(seed, layout="standard") -> PickPlaceLayout:
     """Return the table and the cube/bin poses for ``seed``."""
     parsed = parse_seed(seed)
+    scene = scene_for(layout)
     rng = random.Random(parsed)
-    cube_x = rng.uniform(*CUBE_X)
-    cube_y = rng.uniform(*CUBE_Y)
+    cube_x = rng.uniform(*scene.cube_x)
+    cube_y = rng.uniform(*scene.cube_y)
     cube_yaw = rng.uniform(*CUBE_YAW)
-    bin_x = rng.uniform(*BIN_X)
-    bin_y = rng.uniform(*BIN_Y)
+    bin_x = rng.uniform(*scene.bin_x)
+    bin_y = rng.uniform(*scene.bin_y)
     bin_yaw = rng.uniform(*BIN_YAW)
     return PickPlaceLayout(
         seed=parsed,
         table=SpawnPose(
             name=TABLE_NAME,
-            file_name=f"{TABLE_NAME}.sdf",
+            file_name=scene.table_file,
             x=TABLE_CENTER_X,
             y=TABLE_CENTER_Y,
-            z=TABLE_CENTER_Z,
+            z=scene.table_center_z,
             yaw=0.0,
         ),
         cube=SpawnPose(
@@ -129,7 +169,7 @@ def layout_for_seed(seed) -> PickPlaceLayout:
             file_name=f"{CUBE_NAME}.sdf",
             x=cube_x,
             y=cube_y,
-            z=TABLE_TOP_Z + CUBE_SIZE / 2.0 + CUBE_CLEARANCE_Z,
+            z=scene.table_top_z + CUBE_SIZE / 2.0 + CUBE_CLEARANCE_Z,
             yaw=cube_yaw,
         ),
         bin=SpawnPose(
@@ -137,7 +177,7 @@ def layout_for_seed(seed) -> PickPlaceLayout:
             file_name=f"{BIN_NAME}.sdf",
             x=bin_x,
             y=bin_y,
-            z=TABLE_TOP_Z,
+            z=scene.table_top_z,
             yaw=bin_yaw,
         ),
     )
@@ -148,7 +188,7 @@ def center_gap(layout: PickPlaceLayout) -> float:
     return math.hypot(layout.cube.x - layout.bin.x, layout.cube.y - layout.bin.y)
 
 
-def spawn_plan(enabled, seed, models_dir, world_name) -> list[dict]:
+def spawn_plan(enabled, seed, models_dir, world_name, layout="standard") -> list[dict]:
     """``ros_gz_sim create`` argument lists. Empty when the scene is off.
 
     ``enabled`` false is the sim.launch.py default, so the apartment world
@@ -156,7 +196,7 @@ def spawn_plan(enabled, seed, models_dir, world_name) -> list[dict]:
     """
     if not enabled:
         return []
-    layout = layout_for_seed(seed)
+    layout = layout_for_seed(seed, layout)
     models = Path(models_dir)
     plan = []
     for pose in layout.models:

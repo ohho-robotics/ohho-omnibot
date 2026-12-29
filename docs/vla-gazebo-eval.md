@@ -42,6 +42,21 @@ stays false even if the cube happens to end in the bin.
 - The default `run_eval:=false` starts the scene and the policy node and
   does not switch modes.
 
+## Live progress, video and a remote model
+
+- Each trial appends `trial_started` and `trial_finished` lines to
+  `progress.jsonl` in `output_dir`. The final report is still
+  `vla_gazebo_eval.json`, written once all trials end. Only that report is a
+  score.
+- `record_video:=true` saves `trial-001.mp4` and so on: the wrist camera on
+  the left and the top camera on the right, at 5 frames per simulated second.
+  A video fault is logged and never changes a score.
+- With `model_type:=serve`, set the server's key in the
+  `OHHO_SERVE_API_KEY` environment variable. It is not a launch argument, so
+  it stays out of the command line.
+
+The OhhO workspace uses all three for **Run in simulation**.
+
 ## GPU machine
 
 Use a ROS 2 Jazzy + Gazebo Harmonic image, `--gpus all`, and a unique

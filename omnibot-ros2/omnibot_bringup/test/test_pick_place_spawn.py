@@ -144,3 +144,19 @@ def test_named_worlds_and_custom_sdf():
     assert spawn.world_name_for("flat", "ignored") == "flat"
     path = BRINGUP / "worlds" / "apartment.sdf"
     assert spawn.world_name_for(str(path), path) == "apartment"
+
+
+def test_low_layout_is_opt_in_and_keeps_the_objects_on_the_platform():
+    assert spawn.layout_for_seed(588) == spawn.layout_for_seed(588, "standard")
+    for seed in range(200):
+        layout = spawn.layout_for_seed(seed, "low")
+        assert layout.table.file_name == "pick_place_table_low.sdf"
+        assert layout.bin.z == pytest.approx(0.17)
+        assert spawn.center_gap(layout) >= spawn.MIN_CENTER_GAP_M
+        # Inside the platform's near edge.
+        assert layout.bin.y + spawn.BIN_SIZE_Y / 2.0 < spawn.TABLE_CENTER_Y + spawn.TABLE_SIZE_Y / 2.0
+
+
+def test_unknown_layout_is_refused():
+    with pytest.raises(ValueError):
+        spawn.layout_for_seed(0, "medium")

@@ -322,6 +322,7 @@ def _eval_node(tmp_path, monkeypatch):
     node._ready_timeout_s = 1.0
     node._world = "apartment"
     node._plumbing = False
+    node._layout = "standard"
     node._spawn = (0.20, 1.6575, 0.05, -1.5707963267948966)
     node._sim_session = True
     node._lock = threading.Lock()
@@ -567,3 +568,66 @@ def test_not_run_log_keeps_reported_final_state():
     assert document["final_control_mode"] == "teleop"
     assert document["final_policy_enabled"] is False
     assert document["successes"] is None
+
+
+def test_cube_passing_through_the_bin_is_not_a_success(tmp_path, monkeypatch):
+    node = _eval_node(tmp_path, monkeypatch)
+    node._sim_time = 0.0
+
+    def spin(seconds):
+        node._sim_time += seconds
+
+    node._spin_sleep = spin
+    inside = iter([True, False])
+    monkeypatch.setattr(
+        "omnibot_lerobot.vla_gazebo_eval.cube_in_bin",
+        lambda _cube, _bin: next(inside, False),
+    )
+    assert node.run_eval() == 0
+    row = _log(tmp_path)["trials_detail"][0]
+    assert row["outcome"] == "timeout"
+    # Gazebo seconds, although no wall time passed.
+    assert 45.0 <= row["duration_s"] < 47.0
+
+
+def test_low_layout_homes_the_arm_and_reports_a_failure(tmp_path, monkeypatch):
+    node = _eval_node(tmp_path, monkeypatch)
+    node._layout = "low"
+    node._trial_timeout_s = 0.0
+    node._home_arm = lambda: "arm home: not reached in 20 s"
+    assert node.run_eval() == 0
+    assert "arm home" in _log(tmp_path)["trials_detail"][0]["detail"]
+
+
+def test_progress_is_written_while_the_trials_run(tmp_path, monkeypatch):
+    node = _eval_node(tmp_path, monkeypatch)
+    node._trial_timeout_s = 0.0
+    assert node.run_eval() == 0
+    lines = (tmp_path / "progress.jsonl").read_text(encoding="utf-8").splitlines()
+    events = [json.loads(line) for line in lines]
+    assert [e["event"] for e in events] == ["trial_started", "trial_finished"]
+    assert events[1]["video"] is None
+    detail = _log(tmp_path)["trials_detail"][0]
+    assert {key: events[1][key] for key in detail} == detail
+
+
+def test_a_video_fault_does_not_change_the_score(tmp_path, monkeypatch):
+    node = _eval_node(tmp_path, monkeypatch)
+    node._record_video = True
+
+    class Broken:
+        def __init__(self, *_args):
+            pass
+
+        def close(self):
+            raise RuntimeError("disk full")
+
+    monkeypatch.setattr("omnibot_lerobot.vla_gazebo_eval.TrialVideo", Broken)
+    assert node.run_eval() == 0
+    assert _log(tmp_path)["run_status"] == "ran"
+
+
+def test_serve_key_comes_from_the_environment_only():
+    launch = (_PKG_DIR / "launch" / "vla_gazebo_eval.launch.py").read_text(encoding="utf-8")
+    assert '"serve_api_key": os.environ.get("OHHO_SERVE_API_KEY", "")' in launch
+    assert 'DeclareLaunchArgument("serve_api_key"' not in launch

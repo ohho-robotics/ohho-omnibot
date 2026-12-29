@@ -122,7 +122,9 @@ def _launch_setup(context, *args, **kwargs):
     safety_launch = os.path.join(hybrid, "launch", "teleop_safety.launch.py")
     navigation_launch = os.path.join(nav, "launch", "autonomous_navigation.launch.py")
     policy_params = os.path.join(lerobot, "config", "policy_params.yaml")
-    graph = os.path.join(lerobot, "config", "mixed_task_kitchen_pick.json")
+    graph = LaunchConfiguration("graph_path").perform(context).strip() or os.path.join(
+        lerobot, "config", "mixed_task_kitchen_pick.json"
+    )
     params_file = os.path.join(nav, "config", "nav2_params.yaml")
     overrides = os.path.join(nav, "config", "nav2_sim_overrides.yaml")
     map_yaml = os.path.join(nav, "maps", "apartment.yaml")
@@ -328,6 +330,11 @@ def generate_launch_description():
                 default_value="pick up the cube and place it in the bin",
             ),
             DeclareLaunchArgument("pick_place_seed", default_value="588"),
+            DeclareLaunchArgument(
+                "graph_path",
+                default_value="",
+                description="Task graph JSON. Empty uses the kitchen pick graph.",
+            ),
             DeclareLaunchArgument(
                 "nav_timeout_s",
                 default_value=str(NAV_TIMEOUT_S),

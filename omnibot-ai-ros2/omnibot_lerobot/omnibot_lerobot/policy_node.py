@@ -423,7 +423,7 @@ class PolicyNode(Node):
 
     def _numpy_to_tensor(self, img_np: np.ndarray):
         w, h = self.adapter.image_size
-        if CV2_AVAILABLE:
+        if CV2_AVAILABLE and getattr(self.adapter, "resize_images", True):
             resized = cv2.resize(img_np, (w, h), interpolation=cv2.INTER_LINEAR)
         else:
             resized = img_np
