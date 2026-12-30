@@ -195,7 +195,7 @@ def generate_launch_description():
                 **_cam_params,
                 "video_device": LaunchConfiguration("cam_front"),
                 "camera_name": "front",
-                "camera_frame_id": "camera_front_optical_frame",
+                "frame_id": "front_camera_optical_frame",
             }
         ],
     )
@@ -210,7 +210,7 @@ def generate_launch_description():
                 **_cam_params,
                 "video_device": LaunchConfiguration("cam_rear"),
                 "camera_name": "rear",
-                "camera_frame_id": "camera_rear_optical_frame",
+                "frame_id": "rear_camera_optical_frame",
             }
         ],
     )
@@ -225,7 +225,7 @@ def generate_launch_description():
                 **_cam_params,
                 "video_device": LaunchConfiguration("cam_left"),
                 "camera_name": "left",
-                "camera_frame_id": "camera_left_optical_frame",
+                "frame_id": "left_camera_optical_frame",
             }
         ],
     )
@@ -240,7 +240,7 @@ def generate_launch_description():
                 **_cam_params,
                 "video_device": LaunchConfiguration("cam_right"),
                 "camera_name": "right",
-                "camera_frame_id": "camera_right_optical_frame",
+                "frame_id": "right_camera_optical_frame",
             }
         ],
     )

@@ -86,10 +86,10 @@ BEV_CAMERAS = ("front", "rear", "left", "right")
 VR_CAMERAS = ("front", "wrist")
 
 CAMERA_FRAMES = {
-    "front": "camera_front_optical_frame",
-    "rear": "camera_rear_optical_frame",
-    "left": "camera_left_optical_frame",
-    "right": "camera_right_optical_frame",
+    "front": "front_camera_optical_frame",
+    "rear": "rear_camera_optical_frame",
+    "left": "left_camera_optical_frame",
+    "right": "right_camera_optical_frame",
     "wrist": "camera_wrist_optical_frame",
 }
 
@@ -178,7 +178,7 @@ def _camera_node(name, device):
     params = dict(CAMERA_PARAMS)
     params["video_device"] = device
     params["camera_name"] = name
-    params["camera_frame_id"] = CAMERA_FRAMES[name]
+    params["frame_id"] = CAMERA_FRAMES[name]
     params["use_sim_time"] = False
     return _node(
         "usb_cam",

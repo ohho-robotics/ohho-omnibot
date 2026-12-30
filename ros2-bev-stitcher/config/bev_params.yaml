@@ -44,6 +44,9 @@ bev_stitcher:
     # Camera poses are in base_link frame: X forward, Y left, Z up.
     # Orientation: [yaw, pitch, roll] — see docs for camera_rotation().
     pixels_per_meter: 80.0
+    # Floor height in base_frame.  0.0 is right only if base_frame is on the
+    # floor.  On the OmniBot base_link is 0.073 m up: use base_footprint (as
+    # bev_params_real.yaml does) or set ground_z to -0.073.
     ground_z: 0.0
 
     # ── TF2 auto-discovery ───────────────────────────────────────────────────
