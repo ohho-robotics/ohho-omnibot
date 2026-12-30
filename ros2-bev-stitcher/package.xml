@@ -19,6 +19,10 @@
   <depend>sensor_msgs</depend>
   <depend>std_msgs</depend>
   <depend>cv_bridge</depend>
+  <depend>tf2_ros</depend>
+
+  <!-- On Jazzy the Python module "tf2_ros" ships in tf2_ros_py -->
+  <exec_depend>tf2_ros_py</exec_depend>
 
   <exec_depend>python3-numpy</exec_depend>
   <exec_depend>python3-opencv</exec_depend>
