@@ -40,7 +40,7 @@ from omnibot_autonomy import checks, line_up
 from omnibot_autonomy.arm_reach import ARM_JOINTS, ArmReach, OutOfReach
 from omnibot_autonomy.attempt import Attempt, Failed
 from omnibot_autonomy.manager import Outcome
-from omnibot_autonomy.methods import METHODS, Facts
+from omnibot_autonomy.methods import METHODS, Facts, listing
 from omnibot_autonomy.plan import ARM, BASE
 from omnibot_hybrid.control_grant import (
     TOPIC_CONTROL_GRANT,
@@ -295,7 +295,15 @@ class Robot:
 
         return Attempt(run(step, method), log_error)
 
-    def facts(self, step):
+    def _policy_runtime(self):
+        """What policy_node says about its model. None unless one is loaded."""
+        runtime = self._fresh(self._runtime, RUNTIME_FRESH_S)
+        if runtime is None or runtime.get("loaded") is not True:
+            return None
+        return runtime
+
+    def facts(self, step=None):
+        """Measurements for choosing a method. Without a step, no distance."""
         missing = {}
         if not self._nav.server_is_ready():
             missing["nav2"] = "Nav2 is not running"
@@ -305,8 +313,7 @@ class Robot:
             missing["moveit"] = "MoveIt is not running"
         elif self._reach is None:
             missing["moveit"] = "no robot model"
-        runtime = self._fresh(self._runtime, RUNTIME_FRESH_S)
-        if runtime is None or runtime.get("loaded") is not True:
+        if self._policy_runtime() is None:
             missing["policy"] = "no policy is loaded"
         if self._node.count_publishers("/arm/joint_commands/rl") == 0:
             missing["rl_arm"] = "the RL arm policy is not running"
@@ -314,7 +321,7 @@ class Robot:
             missing["rl_arm"] = "nothing tracks the object"
         distance = None
         here = self.here()
-        if step.goal is not None and here is not None:
+        if step is not None and step.goal is not None and here is not None:
             distance = math.hypot(step.goal.x - here[0], step.goal.y - here[1])
         return Facts(
             simulation=self._simulation,
@@ -328,7 +335,16 @@ class Robot:
     def report(self):
         """Measurements for ``/ohho/autonomy/state``."""
         gripper = self._joints.get(GRIPPER)
+        runtime = self._policy_runtime()
+        model = None
+        if runtime is not None:
+            model = {
+                "type": str(runtime.get("model_type") or "unknown"),
+                "checkpoint": str(runtime.get("checkpoint") or ""),
+            }
         return {
+            "methods": listing(self.facts(), model and model["type"]),
+            "model": model,
             "simulation": self._simulation,
             "modes": dict(self._active),
             "arm_power": self._arm_power,

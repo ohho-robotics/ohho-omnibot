@@ -51,6 +51,14 @@ METHODS = (
     ),
 )
 BY_KEY = {method.key: method for method in METHODS}
+# ``model_type`` values of policy_node, in words.
+MODEL_NAMES = {
+    "act": "ACT",
+    "diffusion": "Diffusion Policy",
+    "smolvla": "SmolVLA",
+    "openvla": "OpenVLA",
+    "serve": "OhhO Serve",
+}
 
 
 @dataclass(frozen=True)
@@ -72,19 +80,57 @@ class Verdict:
     reason: str
 
 
+def unavailable(method, facts):
+    """Why this method cannot run now, whatever the step. Empty when it can."""
+    if method.key not in facts.ready:
+        why = (facts.missing or {}).get(method.key, "it is not running")
+        return f"{method.name} is not available: {why}"
+    if not facts.simulation and method.key not in facts.proof:
+        return f"{method.name} has no proof yet, so it is simulation only"
+    latency = (facts.latency_ms or {}).get(method.key)
+    if method.max_ms is not None and latency is not None:
+        if not math.isfinite(latency) or latency > method.max_ms:
+            return (
+                f"{method.name} answers in {latency:.0f} ms, "
+                f"{method.max_ms:.0f} ms at most"
+            )
+    return ""
+
+
+def listing(facts, model_type=None):
+    """Every method and whether it can run now, for ``/ohho/autonomy/state``.
+
+    ``model_type`` is the learned model in memory. It names the one entry that
+    can run any of them.
+    """
+    found = []
+    for method in METHODS:
+        why = unavailable(method, facts)
+        name = method.name
+        if method.key == "policy" and model_type:
+            name = f"{name} ({MODEL_NAMES.get(model_type, model_type)})"
+        found.append(
+            {
+                "key": method.key,
+                "name": name,
+                "part": method.part,
+                "ready": not why,
+                "why": why,
+                "proven": method.key in facts.proof,
+            }
+        )
+    return found
+
+
 def check(method, step, facts):
     """Can this method do this step now? The first failed check is the reason."""
     if step.action not in method.actions:
         return Verdict(method, False, f"{method.name} cannot do this kind of step")
     if step.methods and method.key not in step.methods:
         return Verdict(method, False, "not in the plan for this step")
-    if method.key not in facts.ready:
-        why = (facts.missing or {}).get(method.key, "it is not running")
-        return Verdict(method, False, f"{method.name} is not available: {why}")
-    if not facts.simulation and method.key not in facts.proof:
-        return Verdict(
-            method, False, f"{method.name} has no proof yet, so it is simulation only"
-        )
+    why = unavailable(method, facts)
+    if why:
+        return Verdict(method, False, why)
     limit = method.max_distance_m
     if limit is not None:
         if facts.distance_m is None:
@@ -95,15 +141,6 @@ def check(method, step, facts):
                 False,
                 f"{facts.distance_m:.1f} m is too far for {method.name} "
                 f"({limit:.0f} m at most)",
-            )
-    latency = (facts.latency_ms or {}).get(method.key)
-    if method.max_ms is not None and latency is not None:
-        if not math.isfinite(latency) or latency > method.max_ms:
-            return Verdict(
-                method,
-                False,
-                f"{method.name} answers in {latency:.0f} ms, "
-                f"{method.max_ms:.0f} ms at most",
             )
     return Verdict(method, True, "")
 

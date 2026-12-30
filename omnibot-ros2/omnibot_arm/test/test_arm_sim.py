@@ -241,11 +241,21 @@ class TestScriptedCommand:
         assert stale.rewrite is False
         assert stale.positions is None
 
-    def test_missing_name_defaults_to_zero(self):
+    def test_a_joint_the_message_leaves_out_does_not_move(self):
         commander = _commander()
-        written = commander.on_command(["arm_shoulder_pan"], [0.1], 0.0)
-        assert written[0] == pytest.approx(0.1)
-        assert written[1:] == pytest.approx([0.0] * 5)
+        pose = [0.5, -1.0, 0.7, 0.8, -1.5, 0.3]
+        commander.on_feedback(commander.joint_names, pose)
+        written = commander.on_command(["arm_shoulder_pan"], [0.55], 0.0)
+        assert written == pytest.approx([0.55] + pose[1:])
+        # After that it keeps its target, not the measured, sagging position.
+        commander.on_feedback(commander.joint_names, [0.5, -0.9, 0.6, 0.7, -1.4, 0.2])
+        written = commander.on_command(["arm_shoulder_pan"], [0.6], 0.1)
+        assert written == pytest.approx([0.6] + pose[1:])
+
+    def test_a_partial_command_waits_for_the_arm_to_report(self):
+        commander = _commander()
+        assert commander.on_command(["arm_shoulder_pan"], [0.1], 0.0) is None
+        assert commander.on_command(["not_a_joint"], [0.1], 0.0) is None
 
 
 class TestGazeboWiring:

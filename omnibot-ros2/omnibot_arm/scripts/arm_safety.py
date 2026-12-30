@@ -172,12 +172,23 @@ class ArmSafety:
     def accept_command(self, commanded, now, reference):
         """Clamp one target. Rejected while the stop is active or torque is off.
 
+        A joint given as None was not named in the message. It keeps its last
+        target, or its measured position before the first command. The command
+        is rejected when neither is known, or when it names no joint at all.
+
         Rejected commands do not replace last_command, so a stream that
         arrives during the stop cannot jump the arm when torque returns.
         """
         if self.emergency_stop or not self.torque_enabled:
             return CommandAction(False, None)
         baseline = self.last_command if self.last_command is not None else reference
+        if None in commanded:
+            if baseline is None or all(value is None for value in commanded):
+                return CommandAction(False, None)
+            commanded = [
+                held if value is None else value
+                for value, held in zip(commanded, baseline)
+            ]
         positions = clamp_joint_command(
             commanded,
             self.joint_min,

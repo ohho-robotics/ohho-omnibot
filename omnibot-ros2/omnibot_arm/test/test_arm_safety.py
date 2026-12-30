@@ -533,6 +533,31 @@ class TestDriverWiring:
         assert node.sim_positions[0] == pytest.approx(0.30)
         assert node.sim_positions[5] == pytest.approx(-0.1)
 
+    def test_a_joint_the_message_leaves_out_does_not_move(self):
+        node = _driver()
+        bus = MagicMock()
+        ticks = dict(zip(node.joint_names, [2148, 1500, 2448, 2500, 1100, 2248]))
+        bus.read.return_value = ticks
+        node.follower_bus = bus
+        message = _joints(node, [0.0] * 6)
+        message.name = ["arm_wrist_roll"]
+        message.position = [0.0]
+        node.joint_command_cb(message)
+        _register, written = bus.write.call_args[0]
+        moved = {name for name in ticks if abs(written[name] - ticks[name]) > 1}
+        assert moved == {"arm_wrist_roll"}
+
+    def test_a_partial_command_is_refused_when_the_arm_cannot_be_read(self):
+        node = _driver()
+        bus = MagicMock()
+        bus.read.side_effect = RuntimeError("no answer")
+        node.follower_bus = bus
+        message = _joints(node, [0.0] * 6)
+        message.name = ["arm_wrist_roll"]
+        message.position = [0.1]
+        node.joint_command_cb(message)
+        bus.write.assert_not_called()
+
     def test_node_holds_and_logs_on_timeout(self, monkeypatch):
         clock = {"now": 10.0}
         monkeypatch.setattr(
