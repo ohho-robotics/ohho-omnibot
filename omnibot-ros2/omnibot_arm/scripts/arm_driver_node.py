@@ -337,6 +337,11 @@ class ArmDriverNode(Node):
 
     def _read_follower_positions(self):
         """Read follower arm positions; returns radians list."""
+        measured = self._measure_follower()
+        return list(self.sim_positions) if measured is None else measured
+
+    def _measure_follower(self):
+        """Radians read from the follower arm. None when it cannot be read."""
         if self.follower_bus is not None:
             try:
                 ticks_dict = self.follower_bus.read("Present_Position")
@@ -346,7 +351,7 @@ class ArmDriverNode(Node):
                 self.get_logger().warn(
                     f"Follower read error: {exc}", throttle_duration_sec=5.0
                 )
-        return list(self.sim_positions)
+        return None
 
     def _read_leader_positions(self):
         """Read leader arm positions; returns radians list."""
@@ -409,9 +414,17 @@ class ArmDriverNode(Node):
     def joint_command_cb(self, msg: JointState):
         """Receive commanded joint positions and write to follower arm."""
         name_to_pos = dict(zip(msg.name, msg.position))
-        commanded = [float(name_to_pos.get(n, 0.0)) for n in self.joint_names]
+        # A joint the message leaves out must not move (see accept_command).
+        commanded = [
+            float(name_to_pos[n]) if n in name_to_pos else None
+            for n in self.joint_names
+        ]
         if self._safety.last_command is None and self.follower_bus is not None:
-            reference = self._read_follower_positions()
+            reference = self._measure_follower()
+            if reference is None:
+                if None in commanded:
+                    return  # Nothing says where the unnamed joints are.
+                reference = list(self.sim_positions)
         else:
             reference = list(self.sim_positions)
         action = self._safety.accept_command(

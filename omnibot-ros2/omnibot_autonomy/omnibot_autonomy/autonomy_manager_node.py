@@ -27,6 +27,7 @@ Without ``simulation:=true`` a method runs only when it is listed in
 
 import json
 import os
+import time
 from pathlib import Path
 
 import rclpy
@@ -212,9 +213,10 @@ class AutonomyManagerNode(Node):
 
     def _publish(self):
         state = self._manager.snapshot()
-        now = self._robot.now()
+        # Real time: a slow simulator must not look like a lost robot.
+        now = time.monotonic()
         key = json.dumps(state, sort_keys=True)
-        if key == self._published[0] and abs(now - self._published[1]) < STATE_S:
+        if key == self._published[0] and now - self._published[1] < STATE_S:
             return
         self._published = (key, now)
         state.update(self._robot.report(), plans=self._plan_names())

@@ -20,6 +20,8 @@ ros2 topic echo /ohho/autonomy/log
 | Base | `nav2`, `rl_nav` |
 | Arm | `moveit`, `policy`, `rl_arm` |
 
+`/ohho/autonomy/state` lists every method in `methods` (`key`, `name`, `part`, `ready`, `why`, `proven`), and the learned model in memory in `model` (`type`, `checkpoint`). `policy` runs any model `policy_node` can load, so its name carries the model, for example `Learned policy (ACT)`.
+
 The base and the arm work at the same time only while the arm is in a carry pose. `cmd_vel_mux` enforces that as well, see [safety.md](safety.md#separate-base-and-arm-control).
 
 A method that is not proven runs in simulation only. On a robot, list the proven ones in the `proven_methods` parameter. The list is empty by default, so nothing runs.

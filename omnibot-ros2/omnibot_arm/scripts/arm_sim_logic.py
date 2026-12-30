@@ -144,8 +144,14 @@ class ArmSimCommander:
         name_to_pos = {
             name: float(position) for name, position in zip(names, positions)
         }
-        # Missing names become 0, matching arm_driver_node.joint_command_cb.
-        commanded = [float(name_to_pos.get(name, 0.0)) for name in self.joint_names]
+        # A joint the message leaves out keeps its place, as in arm_driver_node.
+        commanded = [name_to_pos.get(name) for name in self.joint_names]
+        if (
+            None in commanded
+            and not self.have_feedback
+            and self.safety.last_command is None
+        ):
+            return None
         action = self.safety.accept_command(commanded, now, list(self.measured))
         if not action.write:
             return None

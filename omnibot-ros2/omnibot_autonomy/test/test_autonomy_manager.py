@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from omnibot_autonomy.attempt import Attempt as RealAttempt
 from omnibot_autonomy.manager import BLOCKED_S, AutonomyManager, Outcome, Refused
-from omnibot_autonomy.methods import BY_KEY, Facts, check, rank
+from omnibot_autonomy.methods import BY_KEY, METHODS, Facts, check, listing, rank
 from omnibot_autonomy.plan import PlanError, read_plan
 
 PLAN = Path(__file__).resolve().parents[1] / "config" / "plans" / "cup.json"
@@ -421,6 +421,24 @@ def test_without_proof_a_method_is_simulation_only():
     assert "simulation only" in verdicts[0].reason
     proven = Facts(ready=ALL, proof=frozenset({"nav2"}), distance_m=1.0)
     assert rank(_step("drive-kitchen"), proven)[0].method.key == "nav2"
+
+
+def test_the_method_list_says_what_can_run_and_why_not():
+    facts = Facts(
+        simulation=True,
+        ready=ALL - {"moveit"},
+        missing={"moveit": "MoveIt is not running"},
+        latency_ms={"policy": 40.0},
+    )
+    found = {entry["key"]: entry for entry in listing(facts, "act")}
+    assert list(found) == [method.key for method in METHODS]
+    assert found["policy"]["name"] == "Learned policy (ACT)"
+    assert found["policy"]["ready"] and not found["policy"]["proven"]
+    assert not found["moveit"]["ready"]
+    assert "MoveIt is not running" in found["moveit"]["why"]
+    on_robot = Facts(ready=ALL, proof=frozenset({"nav2"}))
+    ready = [entry["key"] for entry in listing(on_robot) if entry["ready"]]
+    assert ready == ["nav2"]
 
 
 def test_a_slow_policy_is_not_used():
