@@ -94,7 +94,9 @@ The flagship stack coordinates motion, perception, and state through a multiplex
 | `/ohho/control/state` | `std_msgs/msg/String` | `teleop_safety` | clients, muxes, `mission_planner` | Latched JSON: who is in control |
 | `/ohho/control/grant` | `std_msgs/msg/String` | `teleop_safety`, `mission_planner` | muxes, `mission_planner` | Accepted modes and missions while someone is in control |
 | `/emergency_stop` | `std_msgs/msg/Bool` | User / UI / Monitor | Muxes, `mission_planner`, base driver, `arm_driver_node` | Latches zero-velocity stop until `/ohho/estop_reset`, and arm torque drop until `/arm/enable` |
-| `/mission/command` | `std_msgs/msg/String` | Agent / Orchestrator | `mission_planner` | Compound missions (e.g. `navigate:kitchen,vla:find cup`) |
+| `/mission/command` | `std_msgs/msg/String` | Agent / Orchestrator | `mission_planner`, `autonomy_manager` | Compound missions (e.g. `navigate:kitchen,vla:find cup`). Text starting with `autonomy` goes to `autonomy_manager` |
+| `/ohho/autonomy/state` | `std_msgs/msg/String` | `autonomy_manager` | clients, `mission_planner` | Latched JSON: the task, both parts, the open question |
+| `/ohho/autonomy/log` | `std_msgs/msg/String` | `autonomy_manager` | clients | JSON events: choices with reasons, results, stops |
 | `/mission/status` | `std_msgs/msg/String` | `mission_planner` | User / Telemetry | Execution progress of composite mission |
 | `/mission/cancel` | `std_msgs/msg/String` | User / UI | `mission_planner` | Abort signal for active missions |
 

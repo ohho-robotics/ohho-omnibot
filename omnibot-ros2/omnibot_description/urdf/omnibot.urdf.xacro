@@ -14,8 +14,9 @@
     <!-- use_sim loads gz_ros2_control. use_mock is the CI GenericSystem.
          controllers_file is controllers.yaml for the gz plugin only. -->
     <xacro:arg name="use_sim" default="false"/>
-    <!-- Sim grasping. Adds a collision box along each finger, measured from
-         the SO-101 meshes. Off by default. -->
+    <!-- Sim grasping of the 4 cm cube in the low scene. Swaps the finger
+         collision boxes for a pair that is parallel at the width of that
+         cube. Off by default. -->
     <xacro:arg name="grasp_fingers" default="false"/>
     <xacro:arg name="task_cameras" default="false"/>
     <!-- Width in pixels (16:9) and rate of the vr_cameras streams. -->
@@ -648,6 +649,11 @@
          JointPositionController. Position stops and velocity stay at the
          STS3215 rating. -->
     <xacro:arg name="gz_arm_effort" default="${sts3215_effort}"/>
+    <!-- The gripper has its own limit. With the extra arm effort above, the
+         jaw forces a cup out of the fingers in simulation instead of
+         stopping on it. sim.launch.py passes 0.8, which grips and lifts one.
+         With grasp_fingers it passes 10, which that scene was tuned with. -->
+    <xacro:arg name="gz_gripper_effort" default="${sts3215_effort}"/>
 
     <!-- Pedestal envelope copied by apriltag_mounts.Chassis for tag
          clearance. The arm visuals are STLs now; these are not mesh bounds.
@@ -811,6 +817,15 @@
             <origin xyz="0 0 -0.015" rpy="0 0 0"/>
             <geometry><box size="0.060 0.040 0.055"/></geometry>
         </collision>
+        <xacro:unless value="$(arg grasp_fingers)">
+            <!-- Fixed finger. Without it an object passes through the finger, so
+                 nothing can be gripped in simulation. Its inner face slants as
+                 on the mesh, from x = -0.0083 at the tip to -0.0133. -->
+            <collision>
+                <origin xyz="-0.0206 0 -0.0700" rpy="0 -0.111 0"/>
+                <geometry><box size="0.018 0.016 0.066"/></geometry>
+            </collision>
+        </xacro:unless>
         <xacro:if value="$(arg grasp_fingers)">
             <collision name="fixed_finger">
                 <origin xyz="-0.0145 0 -0.075" rpy="0 0 0"/>
@@ -854,8 +869,10 @@
         <xacro:so101_visual stl="moving_jaw_so101_v1.stl" xyz="-5.55112e-17 -5.55112e-17 0.0189" rpy="9.53145e-17 6.93889e-18 1.24077e-24" material="arm_white"/>
         <xacro:unless value="$(arg grasp_fingers)">
             <collision>
-                <origin xyz="0 -0.030 0.019" rpy="0 0 0"/>
-                <geometry><box size="0.018 0.010 0.050"/></geometry>
+                <!-- The finger from the hinge to the tip. Its inner face is at
+                     x = -0.0083, as on the mesh. -->
+                <origin xyz="-0.0013 -0.0460 0.0189" rpy="0 0 0"/>
+                <geometry><box size="0.014 0.070 0.016"/></geometry>
             </collision>
         </xacro:unless>
         <xacro:if value="$(arg grasp_fingers)">
@@ -880,7 +897,7 @@
         <parent link="arm_gripper_link"/>
         <child link="arm_moving_jaw_link"/>
         <axis xyz="0 0 1"/>
-        <limit effort="$(arg gz_arm_effort)" velocity="${sts3215_velocity}" lower="-0.174533" upper="1.74533"/>
+        <limit effort="$(arg gz_gripper_effort)" velocity="${sts3215_velocity}" lower="-0.174533" upper="1.74533"/>
         <dynamics damping="4.0" friction="0.5"/>
     </joint>
 

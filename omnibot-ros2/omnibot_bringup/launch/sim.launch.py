@@ -246,6 +246,8 @@ def _launch_sim(context, *args, **kwargs):
                 f" controllers_file:={controllers}",
                 # Sim plant only. The xacro default stays the STS3215 rating.
                 " gz_arm_effort:=10",
+                # The low scene's fingers and pick were tuned with the arm's effort.
+                f" gz_gripper_effort:={'10' if fingers else '0.8'}",
                 f" grasp_fingers:={'true' if fingers else 'false'}",
                 f" task_cameras:={'true' if fingers else 'false'}",
                 f" vr_camera_width:={int(LaunchConfiguration('vr_camera_width').perform(context))}",

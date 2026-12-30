@@ -26,7 +26,7 @@ ros2 launch omnibot_moveit_config move_group.launch.py
 ros2 topic pub --once /arm/control_mode std_msgs/msg/String "data: moveit"
 ```
 
-`moveit_arm_gate`, started by this launch, refuses goals in any other arm mode and ends the running one on an emergency stop. The `carry` state folds the arm for driving; the base moves slowly there and is locked while the arm works anywhere else. See [safety.md](../../docs/safety.md#separate-base-and-arm-control). This has run in Gazebo, not on a real robot.
+`moveit_arm_gate`, started by this launch, refuses goals in any other arm mode and ends the running one on an emergency stop. The `carry` and `carry_level` states fold the arm for driving (`carry_level` keeps a cup upright); the base moves slowly there and is locked while the arm works anywhere else. See [safety.md](../../docs/safety.md#separate-base-and-arm-control). This has run in Gazebo, not on a real robot.
 
 `fixed_base:=false` leaves out the fixed `world` → `base_footprint` transform. Use it when odometry already places the base. `move_group.launch.py` uses the hardware URDF (`use_mock:=false`, `use_sim:=false`). `rsp:=true` also starts `robot_state_publisher` when that node is not already running.
 

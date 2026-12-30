@@ -1,0 +1,53 @@
+<?xml version="1.0" ?>
+<!--
+  Copyright 2026 OhhO Robotics
+  SPDX-License-Identifier: Apache-2.0
+
+  Cup for the cup task, 3 cm wide and 7 cm tall. Origin is the cup centre.
+  Solid, because the SO-101 grips it from outside. At
+  this width its fingers close almost parallel.
+-->
+<sdf version="1.8">
+  <model name="cup">
+    <static>false</static>
+    <link name="link">
+      <inertial>
+        <mass>0.05</mass>
+        <inertia>
+          <ixx>2.3e-5</ixx>
+          <iyy>2.3e-5</iyy>
+          <izz>0.6e-5</izz>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyz>0</iyz>
+        </inertia>
+      </inertial>
+      <collision name="collision">
+        <geometry><cylinder><radius>0.015</radius><length>0.07</length></cylinder></geometry>
+        <surface>
+          <friction>
+            <ode>
+              <mu>1.0</mu>
+              <mu2>1.0</mu2>
+            </ode>
+          </friction>
+        </surface>
+      </collision>
+      <visual name="visual">
+        <geometry><cylinder><radius>0.015</radius><length>0.07</length></cylinder></geometry>
+        <material>
+          <ambient>0.85 0.15 0.10 1</ambient>
+          <diffuse>0.85 0.15 0.10 1</diffuse>
+        </material>
+      </visual>
+    </link>
+    <!-- Its exact pose, for sim_object_pose in omnibot_autonomy and for tests. -->
+    <plugin filename="gz-sim-odometry-publisher-system" name="gz::sim::systems::OdometryPublisher">
+      <odom_topic>/ohho/sim/object</odom_topic>
+      <odom_frame>world</odom_frame>
+      <robot_base_frame>object</robot_base_frame>
+      <dimensions>3</dimensions>
+      <odom_publish_frequency>20</odom_publish_frequency>
+    </plugin>
+  </model>
+</sdf>

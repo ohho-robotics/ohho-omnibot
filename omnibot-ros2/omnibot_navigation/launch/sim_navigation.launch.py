@@ -91,6 +91,7 @@ def _launch(context, *args, **kwargs):
             # startup timeout, so it is not offered here.
             "drive": "planar",
             "rosbridge": "false",
+            "cmd_vel_from_mux": LaunchConfiguration("cmd_vel_from_mux"),
             "spawn_x": LaunchConfiguration("initial_x"),
             "spawn_y": LaunchConfiguration("initial_y"),
             "spawn_yaw": LaunchConfiguration("initial_yaw"),
@@ -201,6 +202,11 @@ def generate_launch_description():
         [
             DeclareLaunchArgument("world", default_value="apartment"),
             DeclareLaunchArgument("gui", default_value="false"),
+            DeclareLaunchArgument(
+                "cmd_vel_from_mux",
+                default_value="false",
+                description="Move only on /cmd_vel/out, behind cmd_vel_mux",
+            ),
             DeclareLaunchArgument(
                 "map",
                 default_value=os.path.join(nav, "maps", "apartment.yaml"),

@@ -29,7 +29,8 @@ TOPIC_CONTROL_COMMAND = "/ohho/control/command"
 LEASE_S = 10.0
 REST_S = 0.3
 MAX_TEXT = 64
-MAX_MISSION = 512
+# Room for a whole task plan (see omnibot_autonomy).
+MAX_MISSION = 20000
 ACTIONS = ("claim", "take", "release")
 MODE_FIELDS = ("mode", "base", "arm")
 
