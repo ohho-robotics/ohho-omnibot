@@ -37,7 +37,12 @@ Difference from simulation.launch.py (Gazebo)
 import os
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, TimerAction
+from launch.actions import (
+    DeclareLaunchArgument,
+    LogInfo,
+    OpaqueFunction,
+    TimerAction,
+)
 from launch.conditions import IfCondition
 from launch.substitutions import Command, LaunchConfiguration
 from launch_ros.actions import Node
@@ -67,6 +72,26 @@ def _load_ohho_ports():
 
 
 _PORTS = _load_ohho_ports()
+
+_LOOPBACK = ("127.0.0.1", "localhost", "::1")
+
+
+def _warn_if_foxglove_exposed(context):
+    """Say so when foxglove listens beyond this machine."""
+    enabled = LaunchConfiguration("foxglove").perform(context).strip().lower()
+    address = LaunchConfiguration("foxglove_address").perform(context).strip()
+    if enabled not in ("true", "1", "yes") or address in _LOOPBACK:
+        return []
+    return [
+        LogInfo(
+            msg=(
+                "OHHO WARNING: foxglove_address:="
+                f"{address!r} exposes foxglove ({_PORTS.FOXGLOVE}) WITHOUT "
+                "authentication. Anyone on the network can drive the robot "
+                "and set ROS parameters."
+            )
+        )
+    ]
 
 
 def generate_launch_description():
@@ -100,6 +125,16 @@ def generate_launch_description():
         "foxglove",
         default_value="true",
         description=f"Launch Foxglove bridge on ws://localhost:{_PORTS.FOXGLOVE}",
+    )
+
+    declare_foxglove_address = DeclareLaunchArgument(
+        "foxglove_address",
+        default_value="127.0.0.1",
+        description=(
+            "Address foxglove_bridge listens on. The default is this machine "
+            "only. foxglove_address:=0.0.0.0 opens it to the network with no "
+            "authentication."
+        ),
     )
 
     # ── 1. Robot State Publisher ─────────────────────────────────────────────
@@ -179,7 +214,12 @@ def generate_launch_description():
         executable="foxglove_bridge",
         name="foxglove_bridge",
         output="screen",
-        parameters=[{"port": _PORTS.FOXGLOVE, "address": "0.0.0.0"}],
+        parameters=[
+            {
+                "port": _PORTS.FOXGLOVE,
+                "address": LaunchConfiguration("foxglove_address"),
+            }
+        ],
         condition=IfCondition(LaunchConfiguration("foxglove")),
     )
 
@@ -199,6 +239,8 @@ def generate_launch_description():
             declare_arm,
             declare_bev,
             declare_foxglove,
+            declare_foxglove_address,
+            OpaqueFunction(function=_warn_if_foxglove_exposed),
             robot_state_publisher,
             arm_driver,
             bev_stitcher,

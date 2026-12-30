@@ -73,7 +73,7 @@ docker compose up sim
 
 This brings up:
 - **`sim`**: Headless Gazebo Harmonic in the apartment environment, `nav2_map_server` with the checked-in map, AMCL localization, Nav2 path planning, and autonomous navigation to the `kitchen` waypoint (`sim_navigation.launch.py autonavigate:=true`).
-- **`foxglove`**: `foxglove_bridge` WebSocket service listening on `ws://localhost:8765`.
+- **`foxglove`**: `foxglove_bridge` WebSocket service listening on `ws://localhost:8765`, on this machine only.
 
 ### Visualise in Foxglove Studio
 
@@ -81,6 +81,10 @@ This brings up:
 2. Select **Open connection** and connect to `ws://localhost:8765`.
 3. Import the checked-in layout: [`omnibot-digital-twin/configs/foxglove/omnibot_layout.json`](omnibot-digital-twin/configs/foxglove/omnibot_layout.json).
 4. Watch the robot autonomously plan and drive to its destination in real time.
+
+The bridge has no authentication: a client can publish topics, call services and set ROS parameters. So it listens on `127.0.0.1`. To open it from another computer on a network you trust, start the stack with `OHHO_FOXGLOVE_ADDRESS=0.0.0.0`. The service logs a warning.
+
+`perception.launch.py`, `isaac_sim.launch.py` and `sim_navigation.launch.py` follow the same rule with `foxglove_address:=0.0.0.0`.
 
 ### Browser desktop: Gazebo GUI and RViz at http://localhost:6080
 

@@ -13,6 +13,8 @@
 #
 # Visualise:
 #   Open https://app.foxglove.dev -> Connect to ws://localhost:<foxglove port>
+#   The bridge listens on 127.0.0.1. OHHO_FOXGLOVE_ADDRESS=0.0.0.0 opens it
+#   to the network with no authentication.
 #   Import layout: omnibot-digital-twin/configs/foxglove/omnibot_layout.json
 
 x-ros-base: &ros-base
@@ -68,8 +70,8 @@ services:
         if [ -f /opt/omnibot/install/setup.bash ]; then source /opt/omnibot/install/setup.bash; fi &&
         if [ -f install/setup.bash ] && [ ! install/setup.bash -ef /opt/omnibot/install/setup.bash ]; then source install/setup.bash; fi &&
         sleep 4 &&
-        ros2 run foxglove_bridge foxglove_bridge
-          --ros-args -p port:=${OHHO_PORT_FOXGLOVE} -p address:=0.0.0.0
+        case '${OHHO_FOXGLOVE_ADDRESS:-127.0.0.1}' in 127.0.0.1|localhost|::1) ;; *) echo 'OHHO WARNING: OHHO_FOXGLOVE_ADDRESS exposes foxglove WITHOUT authentication. Anyone on the network can drive the robot and set ROS parameters.' >&2 ;; esac &&
+        ros2 run foxglove_bridge foxglove_bridge --ros-args -p port:=${OHHO_PORT_FOXGLOVE} -p address:=${OHHO_FOXGLOVE_ADDRESS:-127.0.0.1}
       "
     ports:
       - "${OHHO_PORT_FOXGLOVE}:${OHHO_PORT_FOXGLOVE}"
