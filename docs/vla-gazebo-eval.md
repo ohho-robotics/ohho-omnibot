@@ -57,6 +57,39 @@ stays false even if the cube happens to end in the bin.
 
 The OhhO workspace uses all three for **Run in simulation**.
 
+## The 50 test tries
+
+Every arm method is scored on the same 50 tries, so their scores can be
+compared. They are in `omnibot_lerobot/config/cube_pick_50.json`: seeds 5000 to
+5049, layout `low`, 60 simulated seconds each, with the exact cube and bin
+positions. A run that uses all of them records `"try_set": "cube_pick_50"`. If
+the scene code no longer produces those positions, the run stops instead of
+giving a score.
+
+`scripted_vr_headset` refuses to record low-table demonstrations on these
+seeds. Use other seeds, such as 6000 and up, while tuning a method.
+
+Put the model server and the simulator on the same Docker network. Going
+through `host.docker.internal` on Windows lost 2 to 3 of every 100 answers, and
+a lost answer lowers the score without saying anything about the model.
+
+```bash
+docker network create ohho-score
+# start `ohho serve` in a container named model-server on that network, then:
+docker run --rm --network ohho-score --entrypoint bash \
+  -v "$PWD:/repo:ro" -v "$PWD/runs/act:/out" omnibot-sim:local \
+  /repo/scripts/demo_path_sim.sh eval 50 5000 \
+  model_type:=serve checkpoint:=/path/on/the/server \
+  serve_url:=http://model-server:8765 camera_width:=320 camera_rate:=15
+
+python scripts/compare_pick_scores.py ACT=runs/act "Diffusion Policy=runs/dp"
+```
+
+The comparison shows each score with its likely range, the tries only one
+method solved, and how often luck alone would give that gap. It also shows late
+and lost answers. Fifty tries can separate a good method from a poor one, not
+two close ones.
+
 ## GPU machine
 
 Use a ROS 2 Jazzy + Gazebo Harmonic image, `--gpus all`, and a unique
