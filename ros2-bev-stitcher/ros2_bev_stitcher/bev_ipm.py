@@ -224,6 +224,38 @@ def compute_ipm_homography(
     return H_w2c @ H_i2w  # type: ignore[no-any-return]
 
 
+def in_front_of_camera_mask(homography: np.ndarray, canvas_size: int) -> np.ndarray:
+    """
+    Canvas pixels whose ground point is in front of the camera.
+
+    A homography also maps image pixels above the horizon onto the ground
+    plane, but behind the camera. Those canvas pixels must not be drawn.
+
+    Parameters
+    ----------
+    homography : (3,3) ndarray
+        Image → canvas homography. Its scale and sign do not matter, so
+        matrices from ``cv2.findHomography`` work as well as IPM ones.
+    canvas_size : int
+        Side length of the square BEV canvas in pixels.
+
+    Returns
+    -------
+    mask : (canvas_size, canvas_size) bool ndarray
+        Indexed ``[y, x]``; True where the ground is in front of the camera.
+
+    Notes
+    -----
+    Assumes the camera is above the ground and the canvas shows the ground from
+    above, not mirrored. Camera depth is then a positive multiple of
+    ``cross(H[:, 0], H[:, 1]) . (x, y, 1)``: the last row of H^-1 times |det H|.
+    """
+    H = np.asarray(homography, dtype=np.float64)
+    a, b, c = np.cross(H[:, 0], H[:, 1])
+    px = np.arange(canvas_size, dtype=np.float64)
+    return (a * px[np.newaxis, :] + b * px[:, np.newaxis] + c) > 0.0
+
+
 # ---------------------------------------------------------------------------
 # Preset camera configs — sensible defaults for common layouts
 # ---------------------------------------------------------------------------
