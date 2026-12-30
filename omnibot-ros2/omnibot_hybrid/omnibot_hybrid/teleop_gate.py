@@ -194,12 +194,15 @@ class Outcome:
         log: Optional[str] = None,
         ok: bool = True,
         message: str = "",
+        record: Optional[Callable[[], Any]] = None,
     ) -> None:
         self.twist = twist
         self.joints = joints
         self.log = log
         self.ok = ok
         self.message = message
+        # Audit write the caller runs after it has published ``twist``.
+        self.record = record
 
 
 def _ceiling(value: Any, ceiling: float) -> float:
@@ -250,6 +253,62 @@ def _finite_number(value: Any) -> Optional[float]:
     if not math.isfinite(number):
         return None
     return number
+
+
+class QueueDelay:
+    """How long a message waited before its callback ran, from its send stamp.
+
+    The sender's clock may be wrong, so the stamp is not compared with ours
+    directly. The quickest delivery of the last one to two windows counts as
+    no wait, and a message is late by however much longer it took than that.
+    A constant clock error cancels out, and a clock that jumps is relearned
+    within two windows. A window lasts until it is ``WINDOW_S`` old and holds
+    ``WINDOW_MESSAGES``, so a stall cannot fill one by itself. When this
+    machine's own clock is stepped, messages already on the way cannot be
+    judged, so the estimate starts again after ``SETTLE_S``. The result is
+    never negative: it can only make a command look older, never newer.
+    """
+
+    WINDOW_S = 1.0
+    WINDOW_MESSAGES = 10  # As deep as the subscription queues.
+    CLOCK_STEP_S = 0.02
+    SETTLE_S = 0.3
+
+    def __init__(self) -> None:
+        self._offset: Optional[float] = None
+        self._settled_at = -math.inf
+        self._restart()
+
+    def _restart(self) -> None:
+        self._start = -math.inf
+        self._count = self.WINDOW_MESSAGES
+        self._best = math.inf
+        self._previous = math.inf
+
+    def waited(self, sent_ns: Any, now_ns: int, monotonic_s: float) -> float:
+        """Seconds of delay. 0.0 when it is not known.
+
+        ``now_ns`` is this machine's wall clock and ``monotonic_s`` its
+        monotonic clock, read at the same moment.
+        """
+        if not isinstance(sent_ns, int) or sent_ns <= 0:
+            return 0.0
+        now = now_ns * 1e-9
+        offset = now - monotonic_s
+        if self._offset is not None and abs(offset - self._offset) > self.CLOCK_STEP_S:
+            self._restart()
+            self._settled_at = monotonic_s + self.SETTLE_S
+        self._offset = offset
+        if monotonic_s < self._settled_at:
+            return 0.0
+        aged = not 0.0 <= now - self._start < self.WINDOW_S
+        if aged and self._count >= self.WINDOW_MESSAGES:
+            self._start, self._count = now, 0
+            self._previous, self._best = self._best, math.inf
+        self._count += 1
+        took = (now_ns - sent_ns) * 1e-9
+        self._best = min(self._best, took)
+        return took - min(self._best, self._previous)
 
 
 class TeleopGate:
@@ -585,8 +644,26 @@ class TeleopGate:
             self._sync(stamp)
             return Outcome(joints=list(zip(cleaned, applied_list)))
 
-    def tick(self, now: Optional[float] = None) -> Outcome:
-        """Watchdogs. A trip zeros the base once and does not latch."""
+    def seconds_to_trip(self, now: Optional[float] = None) -> Optional[float]:
+        """Time until ``tick`` can next stop the base. None when nothing is due."""
+        with self._lock:
+            stamp = self._now(now)
+            if self._latched or self._audit_blocked or not self._moving:
+                return None
+            due = self._last_cmd_t + self.cmd_timeout_s
+            if self._last_heartbeat is not None and not self._heartbeat_tripped:
+                due = min(due, self._last_heartbeat + self.heartbeat_timeout_s)
+            return max(due - stamp, 0.0)
+
+    def tick(
+        self, now: Optional[float] = None, *, defer_audit: bool = False
+    ) -> Outcome:
+        """Watchdogs. A trip zeros the base once and does not latch.
+
+        With ``defer_audit`` the trip is not written here. The caller publishes
+        the zero and then calls ``Outcome.record``, so a slow disk cannot hold
+        up the stop.
+        """
         with self._lock:
             stamp = self._now(now)
             self._sync(stamp)
@@ -601,24 +678,25 @@ class TeleopGate:
             if not self._heartbeat_fresh(stamp):
                 if self._heartbeat_tripped:
                     return Outcome()
-                self._trip_heartbeat(stamp, command="tick")
+                record = self._trip_heartbeat(
+                    stamp, command="tick", defer_audit=defer_audit
+                )
                 return Outcome(
                     twist=_ZERO,
                     log="heartbeat watchdog: zeroing teleop velocity",
+                    record=record,
                 )
             idle = stamp - self._last_cmd_t
             if self._moving and idle >= self.cmd_timeout_s:
                 self._reason = "command_watchdog"
                 self._stop_motion()
                 self._sync(stamp)
-                self._audit(
-                    "watchdog_trip",
-                    kind="command",
-                    idle_s=idle,
-                )
                 return Outcome(
                     twist=_ZERO,
                     log="command watchdog: zeroing teleop velocity",
+                    record=self._audit_trip(
+                        defer_audit, kind="command", idle_s=idle
+                    ),
                 )
             return Outcome()
 
@@ -644,19 +722,29 @@ class TeleopGate:
         self._last_sent = _ZERO
         self._moving = False
 
-    def _trip_heartbeat(self, now: float, *, command: str) -> None:
+    def _trip_heartbeat(
+        self, now: float, *, command: str, defer_audit: bool = False
+    ) -> Optional[Callable[[], Any]]:
         already = self._heartbeat_tripped
         self._heartbeat_tripped = True
         self._reason = "heartbeat_watchdog"
         self._stop_motion()
         self._sync(now)
         if already:
-            return
-        self._audit(
-            "watchdog_trip",
-            kind="heartbeat",
-            command=command,
-        )
+            return None
+        return self._audit_trip(defer_audit, kind="heartbeat", command=command)
+
+    def _audit_trip(self, defer: bool, **fields: Any) -> Optional[Callable[[], Any]]:
+        """Write a watchdog trip now, or return the write for after the zero."""
+
+        def write() -> None:
+            with self._lock:
+                self._audit("watchdog_trip", **fields)
+
+        if defer:
+            return write
+        write()
+        return None
 
     def _joint_reference(self, name: str) -> Optional[float]:
         if name in self._measured:
