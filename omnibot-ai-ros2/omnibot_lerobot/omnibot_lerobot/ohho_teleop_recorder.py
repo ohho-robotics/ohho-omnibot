@@ -64,6 +64,17 @@ class _RosStateShim:
     def move_joints(self, positions: List[float]):
         return None
 
+    # ``Recorder`` in ohho-os 1.2 and later also wraps these when it is
+    # constructed, for humanoids and aircraft. OmniBot never calls them.
+    def move_ee(self, side: str, pose: Any, t: float = 0.0):
+        return None
+
+    def gripper(self, side: str, cmd: Any):
+        return None
+
+    def offboard_velocity(self, vx: float, vy: float, vz: float, yaw_rate: float, frame: Any):
+        return None
+
 
 class OhhoTeleopRecorder:
     """Timer-driven episode buffer backed by ohho-os ``Recorder``."""
