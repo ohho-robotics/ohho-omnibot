@@ -131,7 +131,7 @@ Both machines communicate over a shared ROS 2 domain (`ROS_DOMAIN_ID=30`) using 
 | `vla_node` | `omnibot_vla/vla_node.py` | **GPU Workstation** | Heavy GPU ($\ge$16 GB VRAM) | OpenVLA 7B foundation model requiring desktop NVIDIA CUDA compute |
 | `policy_node` | `omnibot_lerobot/policy_node.py` | **GPU Workstation** | Heavy GPU ($\ge$8 GB VRAM) | SmolVLA 9-DOF unified policy inference at 10 Hz |
 | `rl_nav_node` / `rl_arm_node` | `omnibot_rl/rl_*_node.py` | **GPU Workstation** | Moderate GPU / ONNX | High-rate (20 Hz) reinforcement learning policy inference |
-| `langchain_agent_node` | `omnibot_orchestration/langchain_agent_node.py` | **GPU Workstation** | Network / LLM API | High-level agent reasoning (Claude/LangGraph) connecting to cloud APIs |
+| `agent_node` | `omnibot_orchestration/agent_node.py` | **GPU Workstation** or robot | Network / LLM API | Mind: turns words into plans for the Autonomy manager |
 
 ---
 

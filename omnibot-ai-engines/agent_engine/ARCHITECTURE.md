@@ -81,9 +81,17 @@ wired in via lazy adapters:
   `/perception/object_info`, `/mission/status`, scene description, entity memory
   → `/agent/world_state`.
 - `agent_node.py` — runs `AgentHarness.tick()` from a timer; subscribes
-  `/ai/command` + `/agent/goal`, `/emergency_stop`; tools publish
-  `/mission/command`, `/control_mode`, `/arm/cmd_mode`, `/mission/cancel`,
-  `/ai/response_needed`.
+  `/agent/goal`, `/emergency_stop` and the Autonomy manager's state and log.
+  Actions are plans on `/mission/command`. It publishes no control modes. See
+  [docs/mind.md](../../docs/mind.md).
+
+## Results — `autonomy/`
+
+- `plans.py` builds `ohho.taskgraph/v1` plans with their own step ids.
+- `link.py` (`AutonomyLink`) sends a plan and returns `Pending` until the
+  manager says how it ended. The harness waits in `WAIT_RESULT`.
+- `AgentHarness._verdict` decides success from those results. A goal the
+  reasoner calls complete without a confirmed action is `UNCONFIRMED`.
 
 ## Testing
 

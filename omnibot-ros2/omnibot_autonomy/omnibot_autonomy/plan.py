@@ -24,6 +24,7 @@ Extra ``params`` the manager reads:
 ==============  =============================================================
 """
 
+import json
 import math
 from dataclasses import dataclass, field
 
@@ -177,10 +178,15 @@ def _step(task, places):
 def read_plan(source, places):
     """Return the steps in an order that respects ``depends_on``.
 
-    ``source`` is a graph object, its JSON text or a file path. ``places`` maps
-    names to ``NavPose``.
+    ``source`` is a graph object, its JSON text or a file as a ``Path``.
+    ``places`` maps names to ``NavPose``.
     """
     try:
+        if isinstance(source, str):
+            # load_graph would take the text for a file name.
+            source = json.loads(source)
+            if not isinstance(source, dict):
+                raise PlanError("the plan is not a JSON object")
         ordered = validate_graph(load_graph(source))
     except (MissionGraphError, OSError, ValueError) as exc:
         raise PlanError(str(exc)) from exc

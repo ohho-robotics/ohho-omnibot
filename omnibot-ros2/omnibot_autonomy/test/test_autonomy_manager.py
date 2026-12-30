@@ -589,3 +589,11 @@ def test_an_error_while_cancelling_does_not_escape():
     attempt.poll()
     attempt.cancel()
     assert logged == [True]
+
+
+def test_a_plan_can_be_sent_as_text_but_a_file_name_cannot():
+    steps = read_plan(json.dumps(CUP), {})
+    assert [step.id for step in steps] == [step.id for step in read_plan(PLAN, {})]
+    for text in (str(PLAN), "[]", "{"):
+        with pytest.raises(PlanError):
+            read_plan(text, {})

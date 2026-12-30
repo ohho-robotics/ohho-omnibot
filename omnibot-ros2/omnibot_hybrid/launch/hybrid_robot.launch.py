@@ -58,6 +58,7 @@ from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
+from launch_ros.substitutions import FindPackageShare
 from launch_ros.descriptions import ParameterValue
 from omnibot_hybrid.optional_package import PackageAvailable
 
@@ -120,7 +121,8 @@ def generate_launch_description():
     policy_checkpoint = LaunchConfiguration(
         "policy_checkpoint", default="lerobot/smolvla_base"
     )
-    use_langchain = LaunchConfiguration("use_langchain", default="false")
+    use_mind = LaunchConfiguration("use_mind", default="false")
+    mind_scripted = LaunchConfiguration("mind_scripted", default="true")
 
     # ── Robot driver ──────────────────────────────────────────────────────────
     # Remapped: driver reads /cmd_vel/out (mux output) instead of /cmd_vel.
@@ -203,15 +205,26 @@ def generate_launch_description():
         }.items(),
     )
 
-    # ── LangGraph AI orchestration (optional, use_langchain:=true) ───────────
-    # Requires ANTHROPIC_API_KEY env var. Subscribes /ai/command, publishes
-    # to /mission/command (consumed by mission_planner).
-    langchain_agent = IncludeLaunchDescription(
+    # ── Mind and the Autonomy manager (optional, use_mind:=true) ─────────────
+    # Mind turns words on /agent/goal into plans. The manager runs them. On a
+    # real robot it refuses every method that is not proven (docs/autonomy.md).
+    mind = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
-            os.path.join(pkg_orchestration, "launch", "langchain_agent.launch.py")
+            os.path.join(pkg_orchestration, "launch", "agent.launch.py")
         ),
-        condition=IfCondition(use_langchain),
-        launch_arguments={"use_sim_time": use_sim_time}.items(),
+        condition=IfCondition(use_mind),
+        launch_arguments={
+            "use_sim_time": use_sim_time,
+            "use_scripted_brain": mind_scripted,
+        }.items(),
+    )
+    autonomy_manager = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            # Looked up only when it is used: omnibot_autonomy needs this package.
+            [FindPackageShare("omnibot_autonomy"), "/launch/autonomy.launch.py"]
+        ),
+        condition=IfCondition(use_mind),
+        launch_arguments={"simulation": use_sim_time}.items(),
     )
 
     # ── Robot state publisher ─────────────────────────────────────────────────
@@ -444,11 +457,16 @@ def generate_launch_description():
                 description="Camera topic fed into OpenVLA (remapped to /image_raw internally)",
             ),
             DeclareLaunchArgument(
-                "use_langchain",
+                "use_mind",
                 default_value="false",
+                description="Start Mind and the Autonomy manager (docs/mind.md)",
+            ),
+            DeclareLaunchArgument(
+                "mind_scripted",
+                default_value="true",
                 description=(
-                    "Start LangGraph AI orchestration node. "
-                    "Requires ANTHROPIC_API_KEY env var."
+                    "Mind understands a few fixed phrases, offline. false uses a "
+                    "language model and needs ANTHROPIC_API_KEY."
                 ),
             ),
             DeclareLaunchArgument(
@@ -470,7 +488,8 @@ def generate_launch_description():
             arm_cmd_mux_node,
             rl_inference,
             policy_inference,
-            langchain_agent,
+            mind,
+            autonomy_manager,
             robot_state_publisher,
             ekf_node,
             slam_toolbox,

@@ -1,7 +1,8 @@
 """Agent + hybrid stack for Nav2 goals from /agent/goal.
 
-Includes mission_planner, cmd_vel mux, world_state_node, and agent_node.
-Run with sim_navigation.launch.py (or the real robot stack) so Nav2 is up.
+hybrid_robot.launch.py with Mind and the Autonomy manager switched on. A drive
+also needs MoveIt, to fold the arm first. Run with sim_navigation.launch.py (or
+the real robot stack) so Nav2 is up.
 """
 
 import os
@@ -15,7 +16,6 @@ from launch.substitutions import LaunchConfiguration
 
 def generate_launch_description():
     hybrid_pkg = get_package_share_directory("omnibot_hybrid")
-    orch_pkg = get_package_share_directory("omnibot_orchestration")
 
     use_sim_time = LaunchConfiguration("use_sim_time", default="false")
 
@@ -23,13 +23,7 @@ def generate_launch_description():
         PythonLaunchDescriptionSource(
             os.path.join(hybrid_pkg, "launch", "hybrid_robot.launch.py")
         ),
-        launch_arguments={"use_sim_time": use_sim_time}.items(),
-    )
-    agent = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(orch_pkg, "launch", "agent.launch.py")
-        ),
-        launch_arguments={"use_sim_time": use_sim_time}.items(),
+        launch_arguments={"use_sim_time": use_sim_time, "use_mind": "true"}.items(),
     )
 
     return LaunchDescription(
@@ -40,6 +34,5 @@ def generate_launch_description():
                 description="Use simulation clock",
             ),
             hybrid,
-            agent,
         ]
     )

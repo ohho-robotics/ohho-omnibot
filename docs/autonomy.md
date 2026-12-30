@@ -56,7 +56,7 @@ The second one runs in Gazebo (`cup-task` job). It presses the emergency stop du
 
 ## Limits
 
-- It has run in Gazebo only, never on a real robot. No robot launch file starts it.
+- It has run in Gazebo only, never on a real robot. `hybrid_robot.launch.py` starts it with `use_mind:=true`, see [mind.md](mind.md).
 - In the simulation, the cup's position comes from Gazebo, not from a camera. `policy` in the test is a stand-in that closes the gripper on air.
 - The stands are 28 cm high. The arm cannot reach the apartment's desk (76 cm) or counter.
 - The cup is put down as exactly as the robot knows its own position. In Gazebo that was 1 to 7 cm from the target, because the map has 5 cm cells. The "stands 1 cm from the target" check uses the same position, so it cannot see that error.

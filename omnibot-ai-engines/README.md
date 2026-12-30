@@ -18,6 +18,7 @@ the Apache-2.0 licence of ohho-omnibot.
 
 `omnibot_orchestration.agent_node` and `world_state_node` import:
 
+- `agent_engine.autonomy` (this tree only)
 - `agent_engine.core.harness` (this copy's harness blob differs from the private tree)
 - `agent_engine.core.loop_trace` (this tree only)
 - `agent_engine.navigation.waypoints` (this tree only)
@@ -32,8 +33,9 @@ the Apache-2.0 licence of ohho-omnibot.
 - `vla_engine.trt` (same blob in both trees)
 
 `langchain_agent_node` does not import `agent_engine`. It is a separate
-LangChain node. Leave it until the harness node is the supported agent.
-Do not remove it in the same change as this directory.
+LangChain node. It is retired: the harness node is the supported agent and
+no other launch file starts this one. Do not remove it in the same change as
+this directory.
 
 `COLCON_IGNORE` keeps this tree out of the colcon build. The nodes still
 load it with `pip install -e` or `PYTHONPATH`.

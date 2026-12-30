@@ -23,7 +23,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from ..core.blackboard import WorldState
-from ..core.types import Goal, Reflection, ToolResult
+from ..core.types import Goal, GoalStatus, Reflection, ToolResult
 from ..navigation.waypoints import APARTMENT_MAP_BOUNDS, SIM_NAMED_LOCATIONS, goal_in_map
 
 ActionMapper = Callable[[str, Dict[str, Any]], Optional[np.ndarray]]
@@ -80,7 +80,7 @@ class WorldStateVerifier:
     def verify(
         self, tool: str, args: Dict[str, Any], world: WorldState
     ) -> Tuple[bool, Dict[str, Any], str]:
-        if tool == "navigate_to":
+        if tool in ("navigate_to", "navigate_then_execute"):
             return self._verify_navigate_to(args, world)
         action = self._map(tool, args)
         if action is None:
@@ -197,8 +197,13 @@ class EvaluatorReflector:
 
         from learning_engine.data.schema import OBS_IMAGE_WRIST
 
-        tool_failed = any(not r.ok for r in history)
-        env_success = bool(history) and not tool_failed and not world.emergency_stop
+        # The harness decides from confirmed results. Without its verdict, only
+        # an attempt with no failed tool counts.
+        if goal.status in (GoalStatus.PENDING, GoalStatus.ACTIVE):
+            passed = bool(history) and all(r.ok for r in history)
+        else:
+            passed = goal.status is GoalStatus.SUCCEEDED
+        env_success = passed and not world.emergency_stop
         obs: Dict[str, np.ndarray] = world.to_observation()
         frames = world.extra.get("frames")
         if frames:

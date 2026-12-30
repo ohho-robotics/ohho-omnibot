@@ -150,7 +150,8 @@ class TestHarnessLoop(unittest.TestCase):
         harness.provide_human_response("the red one")
         harness.run_until_idle()
         self.assertIs(harness.phase, HarnessPhase.IDLE)
-        self.assertEqual(goal.status, GoalStatus.SUCCEEDED)
+        # An answer is not proof that the cup was fetched.
+        self.assertEqual(goal.status, GoalStatus.UNCONFIRMED)
 
     def test_continuous_operation_across_multiple_goals(self):
         # The loop returns to IDLE and picks up the next goal — continuous.

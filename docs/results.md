@@ -6,7 +6,7 @@ Same launch, same typed goal, 10 trials per goal by default. This file is writte
 
 ## Protocol
 
-Each trial calls `demo_drive.drive` (the `scripts/demo_drive.py` path). The typed string is what `/agent/goal` receives. ScriptedBrain turns it into the mission command shown below (`go to the kitchen` → `navigate:kitchen`).
+Each trial calls `demo_drive.drive` (the `scripts/demo_drive.py` path). The typed string is what `/agent/goal` receives. Mind turns it into a plan for the Autonomy manager. The mission command shown below is the same goal in the mission planner's form (`go to the kitchen` → `navigate:kitchen`).
 
 - Launch (sim and real): `ros2 launch omnibot_orchestration agent_nav2.launch.py`
 - Sim stack that must already be up before a sim trial: `ros2 launch omnibot_navigation sim_navigation.launch.py`

@@ -15,7 +15,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 
 class GoalStatus(str, Enum):
@@ -24,6 +24,8 @@ class GoalStatus(str, Enum):
     SUCCEEDED = "succeeded"
     FAILED = "failed"
     CANCELLED = "cancelled"
+    # The reasoner says it is finished, but the robot confirmed nothing.
+    UNCONFIRMED = "unconfirmed"
 
 
 @dataclass
@@ -57,6 +59,17 @@ class ToolResult:
     ok: bool
     output: str = ""
     data: Dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class Pending:
+    """A tool call that was started and has no result yet.
+
+    ``poll`` returns ``None`` until the result is known. The harness waits for
+    it in ``WAIT_RESULT`` and never treats "started" as "done".
+    """
+
+    poll: Callable[[], Optional[ToolResult]]
 
 
 @dataclass
@@ -97,6 +110,7 @@ class HarnessPhase(str, Enum):
     PLAN = "plan"
     VERIFY = "verify"
     ACT = "act"
+    WAIT_RESULT = "wait_result"
     MONITOR = "monitor"
     REFLECT = "reflect"
     REMEMBER = "remember"

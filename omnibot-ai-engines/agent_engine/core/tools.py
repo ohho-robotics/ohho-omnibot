@@ -1,23 +1,25 @@
 """Tool/skill registry — the agent's actuators, as callable tools.
 
 Each tool wraps a robot capability behind a name + schema + handler. In the
-ROS node the handlers publish to topics (``/mission/command``,
-``/control_mode``, …); in tests they record calls. The registry is pure
-Python so the whole tool layer is unit-testable, and
+ROS node the handlers send plans to the Autonomy manager; in tests they record
+calls. The registry is pure Python so the whole tool layer is unit-testable, and
 :meth:`ToolRegistry.to_anthropic_schema` emits the tool-use schema for
 Claude's tool-calling API.
 
 Tools tagged ``low_level=True`` emit raw actuation (e.g. direct ``cmd_vel``)
 and MUST pass the safety verifier before dispatch; the default high-level
-tools route through ``mission_planner`` and the muxes, which already clamp.
+tools hand plans to the Autonomy manager, which checks and runs them.
+
+Tools tagged ``acts=True`` change something in the world. Only their results
+can make a goal succeed. A handler that needs time returns ``Pending``.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List
+from typing import Any, Callable, Dict, List, Union
 
-from .types import ToolCall, ToolResult
+from .types import Pending, ToolCall, ToolResult
 
 
 @dataclass
@@ -35,6 +37,7 @@ class ToolSpec:
     handler: Callable[..., Any]
     params: List[ToolParam] = field(default_factory=list)
     low_level: bool = False
+    acts: bool = False
 
     def to_anthropic_schema(self) -> Dict[str, Any]:
         properties = {
@@ -99,7 +102,7 @@ class ToolRegistry:
     def to_anthropic_schema(self) -> List[Dict[str, Any]]:
         return [s.to_anthropic_schema() for s in self.specs()]
 
-    def dispatch(self, call: ToolCall) -> ToolResult:
+    def dispatch(self, call: ToolCall) -> Union[ToolResult, Pending]:
         """Validate + invoke a tool call, never raising — failures are
         returned as ``ToolResult(ok=False, ...)`` so the loop can react."""
         spec = self._tools.get(call.tool)
@@ -116,6 +119,6 @@ class ToolRegistry:
             result = spec.handler(**call.args)
         except Exception as exc:  # noqa: BLE001 — surface as a result, not a crash
             return ToolResult(False, f"tool '{call.tool}' raised: {exc}")
-        if isinstance(result, ToolResult):
+        if isinstance(result, (ToolResult, Pending)):
             return result
         return ToolResult(True, "" if result is None else str(result))
