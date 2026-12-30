@@ -368,7 +368,7 @@ def plan(
         actions.append(
             _node(
                 "omnibot_lerobot",
-                "bev_stitcher_node.py",
+                "bev_stitcher_node",
                 "bev_stitcher_node",
                 parameters=[{"use_sim_time": False}],
             )

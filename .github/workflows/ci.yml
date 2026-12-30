@@ -26,6 +26,8 @@ jobs:
           python-version: "3.12"
       - name: Launch package guard
         run: python scripts/check_launch_packages.py
+      - name: Launch executable guard
+        run: python scripts/check_launch_executables.py
       - name: Install CPU packages
         run: |
           python -m pip install --upgrade pip
