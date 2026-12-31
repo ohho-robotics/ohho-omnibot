@@ -257,6 +257,12 @@ class TestScriptedCommand:
         assert commander.on_command(["arm_shoulder_pan"], [0.1], 0.0) is None
         assert commander.on_command(["not_a_joint"], [0.1], 0.0) is None
 
+    def test_unusable_command_is_not_written(self):
+        commander = _commander()
+        assert commander.on_command(["shoulder_pan"], [0.1], 0.0) is None
+        assert commander.on_command(["arm_shoulder_pan"], [float("nan")], 0.0) is None
+        assert commander.last_written is None
+
 
 class TestGazeboWiring:
     def test_bridge_and_urdf_topics(self):

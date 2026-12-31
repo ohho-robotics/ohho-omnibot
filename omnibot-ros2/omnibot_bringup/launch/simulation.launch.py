@@ -174,7 +174,7 @@ def generate_launch_description():
                 executable="arm_driver_node.py",
                 name="arm_driver_node",
                 output="screen",
-                parameters=[arm_params],
+                parameters=[arm_params, {"simulate": True}],
             )
         ],
     )

@@ -2,7 +2,13 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, TimerAction
+from launch.actions import (
+    DeclareLaunchArgument,
+    IncludeLaunchDescription,
+    OpaqueFunction,
+    TimerAction,
+)
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration
 from launch_ros.actions import Node
@@ -122,21 +128,47 @@ def generate_launch_description():
     # 5. Arm driver (delayed 2 s to let base come up first).
     #    Subscribes to /arm/joint_commands/out (routed via arm_cmd_mux).
     # ------------------------------------------------------------------
-    arm_driver_node = Node(
+    def arm_driver(context):
+        overrides = {
+            "publish_diagnostics": True,
+            "calibration_file": LaunchConfiguration("calibration_file"),
+            "robot_id": LaunchConfiguration("robot_id"),
+        }
+        # Set only when asked, so teleop_mode in the yaml still applies.
+        if IfCondition(LaunchConfiguration("leader_follow")).evaluate(context):
+            overrides["teleop_mode"] = True
+        return [
+            Node(
+                package="omnibot_arm",
+                executable="arm_driver_node.py",
+                name="arm_driver_node",
+                output="screen",
+                parameters=[arm_params, overrides],
+            )
+        ]
+
+    arm_driver_delayed = TimerAction(
+        period=2.0, actions=[OpaqueFunction(function=arm_driver)]
+    )
+
+    # Leader arm → /arm/joint_commands/teleop_raw → teleop_safety →
+    # arm_cmd_mux. Off by default. See docs/leader-teleop.md.
+    leader_teleop_node = Node(
         package="omnibot_arm",
-        executable="arm_driver_node.py",
-        name="arm_driver_node",
+        executable="leader_teleop_node.py",
+        name="leader_teleop_node",
         output="screen",
+        condition=IfCondition(LaunchConfiguration("leader_follow")),
         parameters=[
             arm_params,
             {
-                "publish_diagnostics": True,
-                "calibration_file": LaunchConfiguration("calibration_file"),
-                "robot_id": LaunchConfiguration("robot_id"),
+                "enabled": True,
+                "publish_heartbeat": ParameterValue(
+                    LaunchConfiguration("leader_heartbeat"), value_type=bool
+                ),
             },
         ],
     )
-    arm_driver_delayed = TimerAction(period=2.0, actions=[arm_driver_node])
 
     # ------------------------------------------------------------------
     # 6. Arm Command Mux — /arm/joint_commands/teleop (VR / Android) forwards
@@ -319,6 +351,22 @@ def generate_launch_description():
                     "OMNIBOT_ARM_ROBOT_ID."
                 ),
             ),
+            DeclareLaunchArgument(
+                "leader_follow",
+                default_value="false",
+                description=(
+                    "Read the leader arm and send its pose through teleop_safety."
+                ),
+            ),
+            DeclareLaunchArgument(
+                "leader_heartbeat",
+                default_value="false",
+                description=(
+                    "Also send /ohho/heartbeat while the leader is read. This "
+                    "arms base driving too. Only for sessions with no headset, "
+                    "phone or browser connected."
+                ),
+            ),
             # Base
             driver_node,
             teleop_safety,
@@ -327,6 +375,7 @@ def generate_launch_description():
             ekf,
             # Arm
             arm_driver_delayed,
+            leader_teleop_node,
             arm_cmd_mux_node,
             # Cameras
             front_camera_node,

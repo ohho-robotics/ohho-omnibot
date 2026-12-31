@@ -5,8 +5,12 @@ home_ticks already in arm_params.yaml are kept. Those factory values are
 [2048, 2048, 2048, 2048, 2048, 2048] and are not this robot; a warning is
 printed in that case. See CALIBRATION.md.
 
-This file does not open a motor bus. The driver node connects only when
-lerobot is installed.
+This file does not open a motor bus. The driver node does, and exits with an
+error when it cannot. simulate:=true runs the driver without an arm.
+
+leader_follow:=true also reads the leader arm and sends its pose to
+/arm/joint_commands/teleop_raw. Nothing moves unless teleop_safety and
+arm_cmd_mux are running too. See docs/leader-teleop.md.
 """
 
 import os
@@ -16,8 +20,10 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.actions import OpaqueFunction
+from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from launch_ros.descriptions import ParameterValue
 
 
 def _load_servo_offsets():
@@ -60,6 +66,13 @@ def _arm_driver(context, *_args, **_kwargs):
     if resolution.warning:
         print(resolution.warning, file=sys.stderr, flush=True)
     overrides = servo_offsets.launch_parameter_overrides(resolution, robot_id)
+    # Set only when asked, so the yaml values still apply otherwise.
+    for argument, parameter in (
+        ("simulate", "simulate"),
+        ("leader_follow", "teleop_mode"),
+    ):
+        if IfCondition(LaunchConfiguration(argument)).evaluate(context):
+            overrides[parameter] = True
     node = Node(
         package="omnibot_arm",
         executable="arm_driver_node.py",
@@ -67,7 +80,23 @@ def _arm_driver(context, *_args, **_kwargs):
         output="screen",
         parameters=[arm_params, overrides],
     )
-    return [node]
+    leader = Node(
+        package="omnibot_arm",
+        executable="leader_teleop_node.py",
+        name="leader_teleop_node",
+        output="screen",
+        condition=IfCondition(LaunchConfiguration("leader_follow")),
+        parameters=[
+            arm_params,
+            {
+                "enabled": True,
+                "publish_heartbeat": ParameterValue(
+                    LaunchConfiguration("leader_heartbeat"), value_type=bool
+                ),
+            },
+        ],
+    )
+    return [node, leader]
 
 
 def generate_launch_description():
@@ -89,6 +118,27 @@ def generate_launch_description():
                     "Load so101_<robot_id>.yaml from config/calibration "
                     "or from OMNIBOT_ARM_CALIBRATION_DIR. Empty uses "
                     "OMNIBOT_ARM_ROBOT_ID."
+                ),
+            ),
+            DeclareLaunchArgument(
+                "simulate",
+                default_value="false",
+                description="Run the driver without an arm. Never opens a port.",
+            ),
+            DeclareLaunchArgument(
+                "leader_follow",
+                default_value="false",
+                description=(
+                    "Read the leader arm and send its pose through teleop_safety."
+                ),
+            ),
+            DeclareLaunchArgument(
+                "leader_heartbeat",
+                default_value="false",
+                description=(
+                    "Also send /ohho/heartbeat while the leader is read. This "
+                    "arms base driving too. Only for sessions with no headset, "
+                    "phone or browser connected."
                 ),
             ),
             OpaqueFunction(function=_arm_driver),
