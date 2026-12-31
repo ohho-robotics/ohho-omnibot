@@ -89,6 +89,7 @@ RUN pip3 install --no-cache-dir --break-system-packages \
     fastapi \
     uvicorn \
     httpx \
+    onnxruntime \
     "pyarrow==18.1.0"
 
 # ── 3. Non-root user setup ────────────────────────────────────────────────────

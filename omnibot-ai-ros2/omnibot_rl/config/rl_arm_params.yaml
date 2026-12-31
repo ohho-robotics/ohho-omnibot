@@ -1,33 +1,14 @@
 ---
-# RL Arm Node Parameters
-# ──────────────────────
-# Loaded by rl_inference.launch.py for rl_arm_node.
+# RL arm parameters
 #
-# policy_path: path to the exported ONNX arm policy file.
-#   Export from Isaac Lab with:
-#     python rl_engine/export/export_policy.py \
-#       --checkpoint <path> --output ~/models/omnibot_arm_policy.onnx --type arm
-#
-# joint_names MUST use the arm_ prefix matching arm_params.yaml.
-# See Known Issues in CLAUDE.md: default arm_driver_node names omit this prefix.
+# policy_path is the policy.onnx written by rl_engine.mujoco_arm.train. The node
+# refuses a file that reads another number of values. Joint names, limits and
+# the 0.05 rad step are in omnibot_rl/pick_observation.py, shared with training.
 
 rl_arm_node:
   ros__parameters:
-    # Policy
     policy_path: "~/models/omnibot_arm_policy.onnx"
-    policy_hz:   20.0           # Hz — matches training env 20 Hz
-
-    # Action limits (safe delta per step, mirrors servo control loop)
-    max_delta: 0.05             # rad/step — ±2.9° per 50 ms step
-
-    # Joint names (must match arm_params.yaml — prefixed form)
-    joint_names:
-      - arm_shoulder_pan
-      - arm_shoulder_lift
-      - arm_elbow_flex
-      - arm_wrist_flex
-      - arm_wrist_roll
-      - arm_gripper
+    base_link_height: 0.073     # base_link above base_footprint, m
 
 arm_cmd_mux:
   ros__parameters:
