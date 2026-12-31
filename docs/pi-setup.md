@@ -27,7 +27,20 @@ ls -l /dev/serial/by-id/ /dev/v4l/by-path/
 
 The launch expects the base on `/dev/ttyUSB0` and the arm on `/dev/ttyACM0`. Pass `base_port:=`, `arm_port:=`, `cam_front:=`, `cam_rear:=`, `cam_left:=`, `cam_right:=` or `cam_wrist:=` if yours differ.
 
-Only one program can use a serial port. Stop the ROS launch before running `ohho selftest`.
+To check the arm's six servos on their own, use OhhO OS. After `setup_pi.sh --arm`, install it once into the same environment:
+
+```bash
+cd ~/ohho-os && git fetch origin && git switch fix/feetech-lerobot-033
+pip install -e ".[serial]"
+```
+
+Then, with the ROS launch stopped, because only one program can use a serial port:
+
+```bash
+ohho selftest --robot omnibot --transport feetech:///dev/ttyACM0
+```
+
+Support the arm first. The check does not move it, but it switches the servos' torque off when it ends. Look at the `sts3215_servos` line; `imu_rate` fails here because this command does not open the base.
 
 ## 3. Start
 
