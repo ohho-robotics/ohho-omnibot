@@ -213,7 +213,7 @@ class ArmDriverNode(Node):
         else:
             self._fail(
                 f"LeRobot's Feetech bus cannot be imported ({LEROBOT_IMPORT_ERROR}). "
-                "Install it with: pip install 'lerobot[feetech]==0.3.3'. "
+                "Run scripts/setup_pi.sh --arm, then source scripts/robot_env.sh. "
                 "To run without an arm, set simulate:=true."
             )
 

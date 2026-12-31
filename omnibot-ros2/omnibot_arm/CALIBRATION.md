@@ -10,7 +10,7 @@ The arm driver converts servo counts to radians with
 
 That is the STS3215 half-turn, not a measurement of this robot. Joint zero will be wrong until a calibration file is loaded. This repository does not contain measured ticks. Do not paste guessed numbers into `arm_params.yaml`.
 
-The driver needs `pip install 'lerobot[feetech]==0.3.3'`. Without it, or when a bus does not connect, the driver exits with an error. It runs without an arm only with `simulate:=true`. The LeRobot 0.3.3 support is tested with a fake bus, not on hardware.
+The driver needs LeRobot 0.3.3: run `./scripts/setup_pi.sh --arm`, then `source scripts/robot_env.sh`. Without it, or when a bus does not connect, the driver exits with an error. It runs without an arm only with `simulate:=true`. The LeRobot 0.3.3 support is tested with a fake bus, not on hardware.
 
 The calibration steps below do not open a serial port, except `lerobot-calibrate`. E-stop, torque latch, `max_joint_delta_rad` (0.15), and `command_timeout_sec` (0.2) are unchanged.
 
@@ -37,7 +37,7 @@ These launches accept the same two arguments. The driver also reads the env vars
 ros2 launch omnibot_arm arm.launch.py calibration_file:=/path/to/so101_<id>.yaml
 ros2 launch omnibot_arm arm.launch.py robot_id:=<id>
 ros2 launch omnibot_bringup mobile_manipulation.launch.py robot_id:=<id>
-ros2 launch omnibot_bringup master/omnibot_pi.launch.py robot_id:=<id>
+ros2 launch omnibot_bringup omnibot_pi.launch.py robot_id:=<id>
 ```
 
 Gazebo `simulation.launch.py` and `isaac_sim.launch.py` do not declare those args. Export `OMNIBOT_ARM_CALIBRATION` or `OMNIBOT_ARM_ROBOT_ID` before starting them. They set `simulate` themselves, so they never open the arm's port. With neither set, the sim keeps the factory ticks and the driver logs the same banner.

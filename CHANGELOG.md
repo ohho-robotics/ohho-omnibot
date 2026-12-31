@@ -15,6 +15,14 @@ All notable changes to the OmniBot VR profile are documented here.
 - `arm_driver_node` works with LeRobot 0.3.3. A missing library or a failed bus connection is now an error instead of a silent switch to simulation. Set `simulate:=true` to run without an arm. Tested with a fake bus, not on hardware.
 - An arm command that leaves out a joint now holds that joint. It used to move towards 0. The Gazebo arm follows the same rule.
 - A failed servo read no longer publishes zeros as the arm's position.
+- The Pi launch starts from a fresh clone. The motor and arm driver scripts were not executable, so a `--symlink-install` build could not launch them.
+- 2-D mapping works from the Pi launch. slam_toolbox was never activated, and the EKF attached `odom` to `base_link` instead of the URDF root `base_footprint`. Checked in a container with simulated sensors, not on hardware.
+- Documented launch commands use the file name only. `ros2 launch omnibot_bringup master/...` does not work.
+
+### Added for the physical robot
+
+- `scripts/setup_pi.sh`, `scripts/robot_env.sh` and [docs/pi-setup.md](docs/pi-setup.md). The setup patches the Astra driver so it builds on Jazzy.
+- `base_port`, `arm_port` and `slam3d` arguments on `omnibot_pi.launch.py`.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 

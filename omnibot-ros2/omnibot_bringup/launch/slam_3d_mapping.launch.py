@@ -46,7 +46,7 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
-from launch_ros.actions import Node
+from launch_ros.actions import LifecycleNode, Node
 
 
 def generate_launch_description():
@@ -94,10 +94,13 @@ def generate_launch_description():
 
     # ── 1. slam_toolbox (2-D) ─────────────────────────────────────────────────
     # Reads /scan + /odom + /tf → publishes /map + TF (map → odom)
-    slam_toolbox = Node(
+    # A lifecycle node on Jazzy: without autostart it never publishes /map.
+    slam_toolbox = LifecycleNode(
         package="slam_toolbox",
         executable="async_slam_toolbox_node",
         name="slam_toolbox",
+        namespace="",
+        autostart=True,
         output="screen",
         condition=IfCondition(LaunchConfiguration("slam2d")),
         parameters=[

@@ -564,7 +564,8 @@ class YahboomControllerNode(Node):
             ts = TransformStamped()
             ts.header.stamp = stamp.to_msg()
             ts.header.frame_id = "odom"
-            ts.child_frame_id = "base_link"
+            # The URDF root, same frame as the EKF (robot_localization.yaml).
+            ts.child_frame_id = "base_footprint"
             ts.transform.translation.x = self.x_pos
             ts.transform.translation.y = self.y_pos
             ts.transform.translation.z = 0.0

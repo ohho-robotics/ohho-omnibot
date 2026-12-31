@@ -17,7 +17,7 @@ leader arm → arm_driver_node → /arm/leader_states → leader_teleop_node
 
 ## Before you start
 
-- Install LeRobot on the robot: `pip install 'lerobot[feetech]==0.3.3'`.
+- Install LeRobot on the robot: `./scripts/setup_pi.sh --arm`. It uses its own environment, because a system-wide `pip install` of LeRobot 0.3.3 fails on Ubuntu 24.04. Load it with `source scripts/robot_env.sh`.
 - Set `follower_port` and `leader_port` in [`arm_params.yaml`](../omnibot-ros2/omnibot_arm/config/arm_params.yaml). Swapped ports make the hand-held arm the one that moves.
 - Load the follower calibration. The driver uses one `home_ticks` list for both arms, so a leader calibrated differently reads with an offset.
 - Disconnect other arm teleop clients. Two clients on `/arm/joint_commands/teleop_raw` would fight each other.

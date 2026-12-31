@@ -257,7 +257,7 @@ def generate_launch_description():
                 **_cam_params,
                 "video_device": LaunchConfiguration("cam_wrist"),
                 "camera_name": "wrist",
-                "camera_frame_id": "camera_wrist_optical_frame",
+                "frame_id": "camera_wrist_optical_frame",
             }
         ],
     )

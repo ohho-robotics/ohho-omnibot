@@ -18,18 +18,18 @@ What this starts:
   └─────────────────────────────────────────────────────────────────────────┘
 
 Usage (after starting Pi):
-    ros2 launch omnibot_bringup master/omnibot_workstation.launch.py
+    ros2 launch omnibot_bringup omnibot_workstation.launch.py
 
 Run only visuomotor policy (skip OpenVLA and RL):
-    ros2 launch omnibot_bringup master/omnibot_workstation.launch.py \
+    ros2 launch omnibot_bringup omnibot_workstation.launch.py \
         use_vla:=false use_rl:=false
 
 Run only RL (no visuomotor policy):
-    ros2 launch omnibot_bringup master/omnibot_workstation.launch.py \
+    ros2 launch omnibot_bringup omnibot_workstation.launch.py \
         use_vla:=false use_policy:=false
 
 Enable LangGraph AI agent (needs ANTHROPIC_API_KEY env var):
-    ros2 launch omnibot_bringup master/omnibot_workstation.launch.py \
+    ros2 launch omnibot_bringup omnibot_workstation.launch.py \
         use_langchain:=true
 
 Prerequisites:

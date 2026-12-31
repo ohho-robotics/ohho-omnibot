@@ -362,7 +362,7 @@ flowchart LR
 | `ros2 launch omnibot_navigation sim_navigation.launch.py` | [`sim_navigation.launch.py`](../omnibot-ros2/omnibot_navigation/launch/sim_navigation.launch.py) | Nav2 in apartment sim; CI [`nav-sim`](../.github/workflows/nav-sim.yml) |
 | `ros2 launch omnibot_bringup robot_with_joy.launch.py` | [`robot_with_joy.launch.py`](../omnibot-ros2/omnibot_bringup/launch/robot_with_joy.launch.py) | Physical base + Xbox teleop |
 | `ros2 launch omnibot_bringup mobile_manipulation.launch.py` | [`mobile_manipulation.launch.py`](../omnibot-ros2/omnibot_bringup/launch/mobile_manipulation.launch.py) | Base mux + arm + cameras |
-| `ros2 launch omnibot_bringup master/omnibot_pi.launch.py` | [`omnibot_pi.launch.py`](../omnibot-ros2/omnibot_bringup/launch/master/omnibot_pi.launch.py) | Full Pi stack (hardware) |
+| `ros2 launch omnibot_bringup omnibot_pi.launch.py` | [`omnibot_pi.launch.py`](../omnibot-ros2/omnibot_bringup/launch/master/omnibot_pi.launch.py) | Full Pi stack (hardware) |
 
 ## Topics and services from launch files
 

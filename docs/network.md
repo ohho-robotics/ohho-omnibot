@@ -73,8 +73,8 @@ source omnibot-ros2/omnibot_bringup/config/ros_domain.env
 # source scripts/net_env.sh
 
 ros2 daemon stop
-ros2 launch omnibot_bringup master/omnibot_pi.launch.py          # Pi
-ros2 launch omnibot_bringup master/omnibot_workstation.launch.py # workstation
+ros2 launch omnibot_bringup omnibot_pi.launch.py          # Pi
+ros2 launch omnibot_bringup omnibot_workstation.launch.py # workstation
 ```
 
 The master launches also set `RMW_IMPLEMENTATION`, `CYCLONEDDS_URI`,
