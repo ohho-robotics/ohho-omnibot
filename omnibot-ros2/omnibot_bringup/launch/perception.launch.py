@@ -316,7 +316,7 @@ def generate_launch_description():
     # Publishes /camera/base/bev/image_raw (800×800 RGB)
     bev_stitcher = Node(
         package="omnibot_lerobot",
-        executable="bev_stitcher_node.py",
+        executable="bev_stitcher_node",
         name="bev_stitcher_node",
         output="screen",
         condition=IfCondition(LaunchConfiguration("bev")),

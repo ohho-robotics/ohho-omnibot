@@ -447,7 +447,7 @@ def generate_launch_description():
     # ── 7. BEV stitcher ───────────────────────────────────────────────────────
     bev_stitcher = Node(
         package="omnibot_lerobot",
-        executable="bev_stitcher_node.py",
+        executable="bev_stitcher_node",
         name="bev_stitcher_node",
         output="screen",
     )
