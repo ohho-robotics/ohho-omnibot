@@ -90,6 +90,19 @@ method solved, and how often luck alone would give that gap. It also shows late
 and lost answers. Fifty tries can separate a good method from a poor one, not
 two close ones.
 
+Scores on 31 December 2026. Each model was trained once on the same 100
+simulated demonstrations for 24,000 steps, and served from an RTX 5060 Ti.
+
+| Method | Picks | Likely range | Only it / only ACT | By luck | Answer time p50 / p95 (ms) | Late | Lost |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| ACT | 21 of 50 | 29% to 56% |  |  | 14 / 45 | 0 | 1 |
+| Behaviour cloning | 13 of 50 | 16% to 40% | 9 / 17 | 0.17 | 14 / 41 | 0 | 1 |
+| Diffusion Policy | 14 of 50 | 17% to 42% | 8 / 15 | 0.21 | 16 / 101 | 1476 | 1 |
+
+These gaps could be luck. Diffusion Policy also lost about 1 in 18 answers to
+the 100 ms limit. Two ACT tries (seeds 5041 and 5047) ended as `pose_unread` and
+count as failures.
+
 ## GPU machine
 
 Use a ROS 2 Jazzy + Gazebo Harmonic image, `--gpus all`, and a unique
