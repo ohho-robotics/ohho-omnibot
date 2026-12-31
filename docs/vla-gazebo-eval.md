@@ -91,17 +91,33 @@ and lost answers. Fifty tries can separate a good method from a poor one, not
 two close ones.
 
 Scores on 31 December 2026. Each model was trained once on the same 100
-simulated demonstrations for 24,000 steps, and served from an RTX 5060 Ti.
+simulated demonstrations, and served from an RTX 5060 Ti. SmolVLA was
+fine-tuned for 10,000 steps. The others trained for 24,000.
 
 | Method | Picks | Likely range | Only it / only ACT | By luck | Answer time p50 / p95 (ms) | Late | Lost |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | ACT | 21 of 50 | 29% to 56% |  |  | 14 / 45 | 0 | 1 |
 | Behaviour cloning | 13 of 50 | 16% to 40% | 9 / 17 | 0.17 | 14 / 41 | 0 | 1 |
 | Diffusion Policy | 14 of 50 | 17% to 42% | 8 / 15 | 0.21 | 16 / 101 | 1476 | 1 |
+| Flow matching | 29 of 50 | 44% to 71% | 18 / 10 | 0.18 | 19 / 73 | 93 | 1 |
+| SmolVLA | 7 of 50 | 7% to 26% | 4 / 18 | below 0.01 | 19 / 284 | 3783 | 14 |
 
-These gaps could be luck. Diffusion Policy also lost about 1 in 18 answers to
-the 100 ms limit. Two ACT tries (seeds 5041 and 5047) ended as `pose_unread` and
-count as failures.
+Flow matching has the most picks, but its lead over ACT could be luck. So could
+ACT's lead over behaviour cloning and Diffusion Policy. SmolVLA is clearly
+behind ACT. Flow matching is also clearly ahead of Diffusion Policy, which uses
+the same network: 18 tries only flow matching solved, 3 only Diffusion Policy.
+
+Late answers are part of these scores. About 1 in 8 of SmolVLA's answers and 1
+in 18 of Diffusion Policy's missed the 100 ms limit. What that cost in picks was
+not measured.
+
+- SmolVLA's 14 lost answers were server timeouts in 5 tries, all failures. If
+  all 5 had been picks, it would have 12 of 50.
+- One SmolVLA pick (seed 5048) was counted at the 60 second limit, with the cube
+  inside the bin but about 4 cm above where it normally rests.
+- Two ACT tries (seeds 5041 and 5047) ended as `pose_unread` and count as
+  failures. The position reader now tries again when it crashes. Flow matching
+  and SmolVLA were scored with that fix, the first three methods without it.
 
 ## GPU machine
 
