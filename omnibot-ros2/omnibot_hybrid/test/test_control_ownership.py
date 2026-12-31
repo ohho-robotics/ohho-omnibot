@@ -1,9 +1,11 @@
 """One person in control, through the real nodes. Callbacks are called directly."""
 
 import json
+import time
 from unittest.mock import MagicMock
 
 import pytest
+import rclpy
 from geometry_msgs.msg import Twist
 from std_msgs.msg import Bool, Empty, String
 
@@ -65,6 +67,39 @@ def test_old_topics_work_until_someone_takes_control(safety):
     safety._heartbeat_cb(Empty())
     safety._twist_cb(_twist(0.2))
     safety._twist_pub.publish.assert_not_called()
+
+
+def test_queued_commands_do_not_restart_the_timeout(safety):
+    """The real middleware: messages wait 150 ms before the node reads them."""
+    safety.now["now"] = 11.0
+    client = rclpy.create_node("queued_client")
+    twist = client.create_publisher(Twist, "/cmd_vel/teleop_raw", 10)
+    beat = client.create_publisher(Empty, "/ohho/heartbeat", 10)
+    try:
+        deadline = time.monotonic() + 10.0
+        while not (twist.get_subscription_count() and beat.get_subscription_count()):
+            assert time.monotonic() < deadline, "teleop_safety was not discovered"
+            time.sleep(0.02)
+        # Prompt deliveries first: they show what no wait looks like.
+        for _ in range(5):
+            beat.publish(Empty())
+            twist.publish(_twist(0.2))
+            for _ in range(10):
+                rclpy.spin_once(safety, timeout_sec=0.005)
+        assert safety._gate._moving
+        assert safety._gate._last_cmd_t == pytest.approx(11.0, abs=0.05)
+
+        beat.publish(Empty())
+        twist.publish(_twist(0.2))
+        time.sleep(0.15)
+        for _ in range(10):
+            rclpy.spin_once(safety, timeout_sec=0.005)
+    finally:
+        client.destroy_node()
+    # The clock here stands still, so the wait shows as an older command.
+    assert 0.1 < 11.0 - safety._gate._last_cmd_t < 0.29
+    assert 11.0 - safety._gate._last_heartbeat > 0.1
+    assert safety._gate.seconds_to_trip(11.0) < 0.2
 
 
 def test_holder_drives_and_their_commands_are_the_heartbeat(safety):

@@ -33,6 +33,7 @@ from omnibot_hybrid.teleop_gate import (  # noqa: E402
     HARD_MAX_WZ,
     HEARTBEAT_TIMEOUT_S,
     MAX_JOINT_DELTA_RAD,
+    QueueDelay,
     TeleopGate,
     default_audit_dir,
     parameter_change_allowed,
@@ -229,6 +230,112 @@ def test_heartbeat_watchdog_zeros_without_latching(tmp_path):
     assert gate.armed is True
     resumed = gate.command_velocity(0.2, 0.0, 0.0, now=0.401)
     assert resumed.twist[0] > 0.0
+
+
+@pytest.mark.parametrize("clock_error_s", [0.0, -7.0, 3600.0])
+def test_queue_delay_ignores_the_senders_clock_error(clock_error_s):
+    delay = QueueDelay()
+    base = 1_800_000_000_000_000_000
+
+    def waited(sent_s, handled_s):
+        sent = base + int((sent_s + clock_error_s) * 1e9)
+        return delay.waited(sent, base + int(handled_s * 1e9), handled_s)
+
+    for step in range(30):
+        assert waited(step * 0.1, step * 0.1 + 0.002) == pytest.approx(0.0, abs=1e-6)
+    # A stall: three messages wait and are handled together.
+    assert waited(3.0, 3.25) == pytest.approx(0.248, abs=1e-6)
+    assert waited(3.1, 3.25) == pytest.approx(0.148, abs=1e-6)
+    # Also after a stall longer than the window.
+    assert waited(3.2, 9.2) == pytest.approx(5.998, abs=1e-6)
+
+
+def test_queue_delay_relearns_a_clock_jump_and_accepts_no_stamp():
+    delay = QueueDelay()
+    base = 1_800_000_000_000_000_000
+    for step in range(20):
+        now = base + step * 100_000_000
+        assert delay.waited(now, now, step * 0.1) == 0.0
+    late = []
+    for step in range(20, 60):
+        now = base + step * 100_000_000
+        late.append(delay.waited(now - 5_000_000_000, now, step * 0.1))
+    assert late[0] == pytest.approx(5.0)
+    assert max(late[20:]) == 0.0
+    assert min(late) >= 0.0
+    for missing in (None, 0, -1):
+        assert delay.waited(missing, base, 0.0) == 0.0
+
+
+@pytest.mark.parametrize("step_s", [-2.0, 2.0])
+def test_queue_delay_survives_a_step_of_this_machines_clock(step_s):
+    delay = QueueDelay()
+    base = 1_800_000_000_000_000_000
+
+    def waited(sent_s, handled_s, sent_step=0.0, handled_step=0.0):
+        return delay.waited(
+            base + int((sent_s + sent_step) * 1e9),
+            base + int((handled_s + handled_step) * 1e9),
+            handled_s,
+        )
+
+    for step in range(20):
+        assert waited(step * 0.1, step * 0.1) == pytest.approx(0.0, abs=1e-6)
+    # Two messages are on the way while the clock is stepped.
+    assert waited(2.0, 2.05, 0.0, step_s) == 0.0
+    assert waited(2.01, 2.05, 0.0, step_s) == 0.0
+    # No later command looks old because of them, and waits count again.
+    for step in range(21, 60):
+        at = step * 0.1
+        assert waited(at, at, step_s, step_s) == pytest.approx(0.0, abs=1e-6)
+    assert waited(6.0, 6.2, step_s, step_s) == pytest.approx(0.2, abs=1e-6)
+
+
+def test_watchdog_sleeps_to_the_exact_deadline(tmp_path):
+    gate, _clock = make_gate(tmp_path)
+    gate.heartbeat(0.0)
+    assert gate.seconds_to_trip(0.1) is None  # Not moving.
+    gate.command_velocity(0.2, 0.0, 0.0, now=0.1)
+    # The heartbeat runs out first, then the command.
+    assert gate.seconds_to_trip(0.1) == pytest.approx(0.2)
+    gate.heartbeat(0.3)
+    assert gate.seconds_to_trip(0.3) == pytest.approx(0.1)
+    assert gate.seconds_to_trip(5.0) == 0.0
+    assert gate.tick(0.4001).twist == (0.0, 0.0, 0.0)
+    # Nothing is due after a trip, so the thread does not spin.
+    assert gate.seconds_to_trip(0.5) is None
+
+    gate.heartbeat(0.6)
+    gate.command_velocity(0.2, 0.0, 0.0, now=0.6)
+    gate.set_emergency_stop(True, 0.6)
+    assert gate.seconds_to_trip(5.0) is None
+
+
+@pytest.mark.parametrize("kind", ["heartbeat", "command"])
+def test_deferred_trip_is_audited_after_the_zero(tmp_path, kind):
+    gate, _clock = make_gate(tmp_path)
+    gate.heartbeat(0.0)
+    gate.command_velocity(0.2, 0.0, 0.0, now=0.1)
+    if kind == "command":
+        gate.heartbeat(0.35)
+    out = gate.tick(0.41, defer_audit=True)
+    assert out.twist == (0.0, 0.0, 0.0)
+    assert "watchdog_trip" not in _audit_text(tmp_path)
+    out.record()
+    trips = [e for e in _audit_events(tmp_path) if e["event"] == "watchdog_trip"]
+    assert [trip["kind"] for trip in trips] == [kind]
+
+
+def test_deferred_audit_failure_still_blocks_motion(tmp_path):
+    gate, _clock = make_gate(tmp_path)
+    gate.heartbeat(0.0)
+    gate.command_velocity(0.2, 0.0, 0.0, now=0.1)
+    out = gate.tick(0.31, defer_audit=True)
+    gate._audit_log.write = lambda *_a, **_k: False
+    out.record()
+    gate.heartbeat(0.4)
+    assert gate.armed is False
+    assert gate.command_velocity(0.2, 0.0, 0.0, now=0.5).twist == (0.0, 0.0, 0.0)
 
 
 def test_latch_survives_false_and_reset_requires_service(tmp_path):
@@ -758,6 +865,29 @@ def test_node_wiring_latch_and_service_without_ros(tmp_path):
             def __init__(self, name, value):
                 self.name = name
                 self.value = value
+
+        # The timeout runs from when a command was due, not from its callback.
+        t["n"] = 10.0
+        assert node._due_time("/ohho/heartbeat", {}) == 10.0
+        node._heartbeat_cb(Empty(), 9.8)
+        node._twist_cb(twist, 9.8)
+        assert node._twist_pub.msgs[-1].linear.x > 0.0
+        order = []
+        audit = node._gate._audit_log.write
+        node._gate._audit_log.write = lambda *a, **k: order.append("audit") or audit(*a, **k)
+        publish = node._twist_pub.publish
+        node._twist_pub.publish = lambda msg: order.append(msg.linear.x) or publish(msg)
+        t["n"] = 10.09
+        node._tick()
+        assert order == []
+        t["n"] = 10.11  # 310 ms after it was due, 110 ms after the callback.
+        node._tick()
+        assert order == [0.0, "audit"]
+
+        # A command older than the timeout cannot move the base at all.
+        node._heartbeat_cb(Empty(), 9.8)
+        node._twist_cb(twist, 9.8)
+        assert order[-1] == 0.0
 
         assert node._on_parameters([Param("max_vx", 2.0)]).successful is False
         assert node._on_parameters([Param("use_sim_time", True)]).successful is False
