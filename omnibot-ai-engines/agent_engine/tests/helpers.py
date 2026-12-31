@@ -86,6 +86,7 @@ def make_registry(log: List[str]) -> ToolRegistry:
                 or ToolResult(True, f"navigating to {location}")
             ),
             [ToolParam("location", "named location")],
+            acts=True,
         )
     )
     reg.register(
@@ -112,6 +113,7 @@ def make_registry(log: List[str]) -> ToolRegistry:
             lambda vx: log.append(f"drive:{vx}") or ToolResult(True, f"drive {vx}"),
             [ToolParam("vx", "linear x", type="number")],
             low_level=True,
+            acts=True,
         )
     )
     return reg

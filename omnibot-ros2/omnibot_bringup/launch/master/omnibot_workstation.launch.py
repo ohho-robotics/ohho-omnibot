@@ -14,7 +14,7 @@ What this starts:
   │  rl_arm_node         ONNX arm policy → /arm/joint_commands/rl (20 Hz)   │
   │  rl_object_pose_node ArUco pose → /rl_arm/target_pose                   │
   ├─ AI ORCHESTRATION ──────────────────────────────────────────────────────┤
-  │  langchain_agent_node  LangGraph + Claude → /mission/command            │
+  │  agent_node (Mind)     words → plans for the Autonomy manager           │
   └─────────────────────────────────────────────────────────────────────────┘
 
 Usage (after starting Pi):
@@ -28,25 +28,31 @@ Run only RL (no visuomotor policy):
     ros2 launch omnibot_bringup master/omnibot_workstation.launch.py \
         use_vla:=false use_policy:=false
 
-Enable LangGraph AI agent (needs ANTHROPIC_API_KEY env var):
+Enable Mind (needs ANTHROPIC_API_KEY, and the Autonomy manager on the robot):
     ros2 launch omnibot_bringup master/omnibot_workstation.launch.py \
-        use_langchain:=true
+        use_mind:=true
 
 Prerequisites:
     source omnibot-ros2/omnibot_bringup/config/ros_domain.env
     # rmw_cyclonedds_cpp, ROS_DOMAIN_ID, and the static-peer profile.
     # This launch sets that environment on every child process.
     # See docs/network.md.
-    export ANTHROPIC_API_KEY=<key>   # only if use_langchain:=true
+    export ANTHROPIC_API_KEY=<key>   # only if use_mind:=true
 """
 
 import os
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, SetEnvironmentVariable
+from launch.actions import (
+    DeclareLaunchArgument,
+    IncludeLaunchDescription,
+    SetEnvironmentVariable,
+)
 from launch.conditions import IfCondition
+from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from launch_ros.substitutions import FindPackageShare
 
 
 def _cell_dds_actions():
@@ -85,10 +91,10 @@ def generate_launch_description():
         default_value="true",
         description="Start RL inference nodes (nav + arm + pose, ONNX)",
     )
-    declare_use_langchain = DeclareLaunchArgument(
-        "use_langchain",
+    declare_use_mind = DeclareLaunchArgument(
+        "use_mind",
         default_value="false",
-        description="Start LangGraph AI orchestration (needs ANTHROPIC_API_KEY)",
+        description="Start Mind (needs ANTHROPIC_API_KEY)",
     )
 
     # Model / device params
@@ -216,22 +222,15 @@ def generate_launch_description():
         ],
     )
 
-    # ── 6. LangGraph AI orchestration ────────────────────────────────────────
-    # Subscribes: /ai/command, /camera/front/image_raw, /camera/wrist/image_raw
-    # Publishes:  /mission/command → mission_planner on Pi
-    langchain_agent = Node(
-        package="omnibot_orchestration",
-        executable="langchain_agent_node",
-        name="langchain_agent_node",
-        output="screen",
-        condition=IfCondition(LaunchConfiguration("use_langchain")),
-        parameters=[
-            {
-                "anthropic_api_key": os.environ.get("ANTHROPIC_API_KEY", ""),
-                "vla_serve_url": "http://localhost:8000",
-                "use_claude_vision": True,
-            }
-        ],
+    # ── 6. Mind ──────────────────────────────────────────────────────────────
+    # Words on /agent/goal in, plans on /mission/command out. The Autonomy
+    # manager that runs them belongs on the robot (docs/mind.md).
+    mind = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            [FindPackageShare("omnibot_orchestration"), "/launch/agent.launch.py"]
+        ),
+        condition=IfCondition(LaunchConfiguration("use_mind")),
+        launch_arguments={"use_scripted_brain": "false"}.items(),
     )
 
     # ── Assemble ──────────────────────────────────────────────────────────────
@@ -243,7 +242,7 @@ def generate_launch_description():
             declare_use_policy,
             declare_policy_model_type,
             declare_use_rl,
-            declare_use_langchain,
+            declare_use_mind,
             declare_vla_model,
             declare_policy_checkpoint,
             declare_device,
@@ -257,6 +256,6 @@ def generate_launch_description():
             rl_arm_node,
             rl_object_pose_node,
             # AI orchestration
-            langchain_agent,
+            mind,
         ]
     )

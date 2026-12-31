@@ -1,5 +1,8 @@
 """
-LangChain Agent Launch — starts the AI orchestration layer for OmniBot.
+Retired: the old LangGraph brain. No other launch file starts it.
+
+Mind is ``agent.launch.py``. This one reports a task as complete without
+waiting for the robot. Do not run both.
 
 Must be run on the AI desktop PC alongside vla_serve and the VLA nodes.
 The Raspberry Pi base must be reachable on the same ROS_DOMAIN_ID (30).

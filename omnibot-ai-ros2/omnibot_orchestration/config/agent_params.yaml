@@ -16,5 +16,5 @@ agent_node:
     replay_dataset_path: "~/datasets/agent_episodes"  # reflect->learn episode store
     entity_memory_path: "~/.omnibot/entity_memory.json"
     environment: "real"                               # "real" or "sim" (labels episodes)
-    use_scripted_brain: true                          # offline NL goals when no API key
+    use_scripted_brain: true                          # agent.launch.py sets this one
     loop_trace_path: "~/.omnibot/agent_loop_trace.jsonl"

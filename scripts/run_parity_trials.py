@@ -212,8 +212,9 @@ def render(rows: list[dict], blockers: list[str] | None = None) -> str:
         "## Protocol",
         "",
         "Each trial calls `demo_drive.drive` (the `scripts/demo_drive.py` path). "
-        "The typed string is what `/agent/goal` receives. ScriptedBrain turns it "
-        "into the mission command shown below (`go to the kitchen` → `navigate:kitchen`).",
+        "The typed string is what `/agent/goal` receives. Mind turns it "
+        "into a plan for the Autonomy manager. The mission command shown below is the "
+        "same goal in the mission planner's form (`go to the kitchen` → `navigate:kitchen`).",
         "",
         f"- Launch (sim and real): `{launch}`",
         f"- Sim stack that must already be up before a sim trial: `{demo_drive.SIM_STACK_LAUNCH}`",

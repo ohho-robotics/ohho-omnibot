@@ -38,7 +38,11 @@ object and nothing else:
 
 Rules:
 - Prefer one tool call per cycle; you will re-plan after seeing its result.
-- Set goal_complete=true (with empty tool_calls) once the goal is achieved.
+- A tool returns only when the robot has finished, with a checked result.
+- Set goal_complete=true (with empty tool_calls) once those results show that \
+the whole goal is achieved. Never set it because a step should have worked.
+- If you cannot do what was asked, set give_up=true and say why in the \
+rationale. The person reads it.
 - Use ask_human only when genuinely blocked by ambiguity.
 
 Available tools (JSON schema):
@@ -104,8 +108,8 @@ class ClaudeToolCallingReasoner:
         return Plan(
             rationale=str(doc.get("rationale", "")),
             calls=calls,
-            goal_complete=bool(doc.get("goal_complete", False)),
-            give_up=bool(doc.get("give_up", False)),
+            goal_complete=doc.get("goal_complete") is True,
+            give_up=doc.get("give_up") is True,
             ask_human=str(doc.get("ask_human", "") or ""),
         )
 

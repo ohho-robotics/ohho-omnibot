@@ -294,7 +294,7 @@ flowchart TB
   subgraph gpu["Workstation policies"]
     VLA["vla_node"]
     RL["rl_nav / rl_arm"]
-    AG["langchain_agent"]
+    AG["agent_node (Mind)"]
   end
   subgraph sim["Simulation"]
     GZ["Gazebo Harmonic"]

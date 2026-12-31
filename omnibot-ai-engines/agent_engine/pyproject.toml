@@ -25,6 +25,7 @@ package-dir = {"agent_engine" = "."}
 packages = [
     "agent_engine",
     "agent_engine.core",
+    "agent_engine.autonomy",
     "agent_engine.reasoning",
     "agent_engine.reasoners",
     "agent_engine.memory",

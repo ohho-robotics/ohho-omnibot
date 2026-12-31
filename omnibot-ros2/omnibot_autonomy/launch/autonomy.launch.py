@@ -14,6 +14,7 @@ from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
+from launch_ros.substitutions import FindPackageShare
 
 
 def generate_launch_description():
@@ -25,12 +26,26 @@ def generate_launch_description():
                 default_value="false",
                 description="Use /clock and allow methods without proof",
             ),
+            DeclareLaunchArgument(
+                "places_file",
+                default_value=[
+                    FindPackageShare("omnibot_hybrid"),
+                    "/config/named_locations.yaml",
+                ],
+                description="Named places. Mind and the manager need the same file",
+            ),
             Node(
                 package="omnibot_autonomy",
                 executable="autonomy_manager",
                 name="autonomy_manager",
                 output="screen",
-                parameters=[{"simulation": simulation, "use_sim_time": simulation}],
+                parameters=[
+                    {
+                        "simulation": simulation,
+                        "use_sim_time": simulation,
+                        "places_file": LaunchConfiguration("places_file"),
+                    }
+                ],
             ),
         ]
     )

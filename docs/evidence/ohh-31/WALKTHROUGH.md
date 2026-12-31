@@ -27,6 +27,8 @@ python scripts/ohh31_record_evidence.py
 
 ## Sim command
 
+This was the behaviour when the evidence was recorded. Mind now sends a plan to the Autonomy manager instead of `navigate:kitchen`, see [mind.md](../../mind.md).
+
 With `agent_nav2.launch.py` and Nav2 sim running:
 
 ```bash
