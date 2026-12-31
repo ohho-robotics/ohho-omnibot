@@ -17,7 +17,7 @@ All notable changes to the OmniBot VR profile are documented here.
 - A failed servo read no longer publishes zeros as the arm's position.
 - The Pi launch starts from a fresh clone. The motor and arm driver scripts were not executable, so a `--symlink-install` build could not launch them.
 - 2-D mapping works from the Pi launch. slam_toolbox was never activated, and the EKF attached `odom` to `base_link` instead of the URDF root `base_footprint`. Checked in a container with simulated sensors, not on hardware.
-- Documented launch commands use the file name only. `ros2 launch omnibot_bringup master/...` does not work.
+- Documented launch commands use the file name only. The old form with a `master/` folder in front does not work.
 
 ### Added for the physical robot
 
