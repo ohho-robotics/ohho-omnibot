@@ -257,7 +257,7 @@ For each camera:
 
 For each camera:
   img → warpPerspective(H_final) → warped_canvas
-  blend_weight = warpPerspective(ones, H_final)
+  blend_weight = warpPerspective(ones, H_final), 0 behind the camera
 
 Final BEV = Σ(warped_i × weight_i) / Σ(weight_i)
 ```

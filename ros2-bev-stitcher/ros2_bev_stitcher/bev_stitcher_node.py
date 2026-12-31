@@ -30,7 +30,7 @@ calibration_mode (string, default 'auto')
     Homography source: 'checkerboard' | 'ipm' | 'auto'.
     - 'checkerboard': load from calibration_file .npz.
     - 'ipm': compute geometrically from camera pose + intrinsics params.
-    - 'auto': try IPM params first, then .npz file, then tiled fallback.
+    - 'auto': .npz file first, then IPM params, then tiled fallback.
 
 calibration_file (string, default '~/bev_calibration.npz')
     Path to .npz file with per-camera homography matrices.
@@ -86,6 +86,7 @@ try:
         camera_angles_from_quaternion,
         camera_rotation,
         compute_ipm_homography,
+        in_front_of_camera_mask,
     )
 
     _IPM = True
@@ -93,6 +94,7 @@ except ImportError:
     camera_angles_from_quaternion = None  # type: ignore[assignment]
     compute_ipm_homography = None  # type: ignore[assignment]
     camera_rotation = None  # type: ignore[assignment]
+    in_front_of_camera_mask = None  # type: ignore[assignment]
     _IPM = False
 
 # TF2 lookup (optional)
@@ -384,9 +386,7 @@ class BevStitcherNode(Node):
 
         if found:
             self._tf_pending.difference_update(found)
-            # A saved calibration is more accurate than nominal TF poses.
-            if self._cal_mode in ("ipm", "auto") and not self._using_saved_cal:
-                self._refresh_ipm_homographies("TF camera poses")
+            self._refresh_ipm_homographies("TF camera poses")
 
         if not self._tf_pending:
             self.get_logger().info(
@@ -426,13 +426,18 @@ class BevStitcherNode(Node):
             ]
         )
 
-        # If in IPM/auto mode and all intrinsics are now available, refresh
-        if self._cal_mode in ("ipm", "auto") and _IPM:
-            if all(self._camera_intrinsics[n] is not None for n in self._names):
-                self._refresh_ipm_homographies("camera_info intrinsics")
+        if all(self._camera_intrinsics[n] is not None for n in self._names):
+            self._refresh_ipm_homographies("camera_info intrinsics")
 
     def _refresh_ipm_homographies(self, source: str) -> None:
-        """Recompute IPM homographies and blend weights from current params."""
+        """
+        Recompute IPM homographies and blend weights from current params.
+
+        Does nothing when a saved calibration is in use: it is more accurate
+        than geometry computed from nominal poses and intrinsics.
+        """
+        if not _IPM or self._using_saved_cal or self._cal_mode not in ("ipm", "auto"):
+            return
         Hs = self._compute_ipm_homographies_raw()
         if Hs:
             self._homographies = Hs
@@ -567,6 +572,9 @@ class BevStitcherNode(Node):
         for name in self._names:
             H = self._homographies[name]
             w = cv2.warpPerspective(src_ones, H, (self._canvas, self._canvas))
+            # Zero weight also drops these pixels from the warped image.
+            if _IPM:
+                w[~in_front_of_camera_mask(H, self._canvas)] = 0.0
             weights[name] = w
         return weights
 
