@@ -317,6 +317,15 @@
                     rpy="0 0 ${yaw_angle}"/>
         </joint>
 
+        <!-- Optical frame: Z forward, X right, Y down (ROS convention).
+             usb_cam stamps images with it and ros2_bev_stitcher looks it up. -->
+        <link name="${prefix}_camera_optical_frame"/>
+        <joint name="${prefix}_camera_optical_joint" type="fixed">
+            <parent link="${prefix}_camera_link"/>
+            <child link="${prefix}_camera_optical_frame"/>
+            <origin xyz="0 0 0" rpy="${-PI/2} 0 ${-PI/2}"/>
+        </joint>
+
         <xacro:if value="${with_sensor}">
         <gazebo reference="${prefix}_camera_link">
             <sensor name="${prefix}_camera_sensor" type="camera">

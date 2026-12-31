@@ -174,7 +174,7 @@ def generate_launch_description():
                     "framerate": 30.0,
                     "pixel_format": "mjpeg2rgb",
                     "camera_name": f"{name}_camera",
-                    "camera_frame_id": f"{name}_camera_link",
+                    "frame_id": f"{name}_camera_optical_frame",
                 }
             ],
             remappings=[

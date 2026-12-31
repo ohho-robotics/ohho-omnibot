@@ -21,10 +21,11 @@ bev_stitcher:
     calibration_file: ~/bev_calibration.npz
 
     pixels_per_meter: 80.0
+    # base_footprint is on the floor. base_link is the bottom plate, 0.073 m up.
     ground_z: 0.0
 
     use_tf: true
-    base_frame: 'base_link'
+    base_frame: 'base_footprint'
     tf_frame_pattern: '{name}_camera_optical_frame'
     use_camera_info: true
 
