@@ -107,6 +107,29 @@ ACT's lead over behaviour cloning and Diffusion Policy. SmolVLA is clearly
 behind ACT. Flow matching is also clearly ahead of Diffusion Policy, which uses
 the same network: 18 tries only flow matching solved, 3 only Diffusion Policy.
 
+### PPO, scored with exact positions
+
+PPO picked 35 of 50 (likely range 56% to 81%) on 31 December 2026, without any
+demonstrations. **This is not a like-for-like comparison with the table above.**
+The simulator tells the PPO policy exactly where the cube and the bin are. The
+other methods have to work that out from camera pictures.
+
+It was trained by trial and error in MuJoCo, 59 million steps on a CPU, see the
+[training guide](../omnibot-ai-engines/rl_engine/README.md#the-arm-pick). In
+that simulator it picked 988 of 1,000 new scenes, so it loses a good part of its
+skill in Gazebo. All 15 misses ran out of time. In 8 of them `rl_arm_node` had
+stopped the arm, because the bin was no longer inside the trained area.
+
+```bash
+docker run --rm --entrypoint bash \
+  -v "$PWD:/repo:ro" -v "$PWD/runs/ppo:/out" -v "$PWD/runs/arm_ppo:/model:ro" \
+  omnibot-sim:local /repo/scripts/demo_path_sim.sh eval 50 5000 \
+  model_type:=rl_arm checkpoint:=/model/policy.onnx
+```
+
+`sim_pick_poses` supplies the positions and runs in simulation only. On a real
+robot nothing publishes `/rl_arm/place_pose` yet, so the policy cannot run there.
+
 Late answers are part of these scores. About 1 in 8 of SmolVLA's answers and 1
 in 18 of Diffusion Policy's missed the 100 ms limit. What that cost in picks was
 not measured.
