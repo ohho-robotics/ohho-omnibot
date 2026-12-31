@@ -54,7 +54,7 @@ Without a token the gateway returns 401 and does not open the upstream connectio
 
 Quest, Android, and Connect are not modified here. The exact client changes are in [OHH-196-client-followups.md](../security/OHH-196-client-followups.md).
 
-These launch files still publish foxglove, video, or rosbridge on every interface when someone starts them directly: `perception.launch.py`, `simulation.launch.py`, `mobile_manipulation.launch.py`, `hybrid_robot.launch.py`, and `isaac_sim.launch.py`. They were left unchanged so this patch stays limited to the robot and Pi entry points.
+`mobile_manipulation.launch.py` and `hybrid_robot.launch.py` now include the same snippet, with the same `gateway:=false` opt-out. `simulation.launch.py` binds rosbridge, foxglove, and web_video_server to `127.0.0.1`; `rosbridge_address:=0.0.0.0` opens them without authentication and logs a warning. `perception.launch.py` and `isaac_sim.launch.py` still publish foxglove on every interface.
 
 ## Non-goals
 

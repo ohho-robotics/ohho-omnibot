@@ -1,5 +1,11 @@
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, TimerAction
+from launch.actions import (
+    DeclareLaunchArgument,
+    IncludeLaunchDescription,
+    LogInfo,
+    OpaqueFunction,
+    TimerAction,
+)
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration
@@ -31,6 +37,27 @@ def _load_ohho_ports():
 
 
 _PORTS = _load_ohho_ports()
+
+_LOOPBACK = ("127.0.0.1", "localhost", "::1")
+
+
+def _warn_if_exposed(context):
+    """Say so when the bridges listen beyond this machine."""
+    address = LaunchConfiguration("rosbridge_address").perform(context).strip()
+    if address in _LOOPBACK:
+        return []
+    return [
+        LogInfo(
+            msg=(
+                "OHHO WARNING: rosbridge_address:="
+                f"{address!r} exposes rosbridge ({_PORTS.ROSBRIDGE}), foxglove "
+                f"({_PORTS.FOXGLOVE}) and web_video_server "
+                f"({_PORTS.WEB_VIDEO_SERVER}) WITHOUT authentication. Anyone on "
+                "the network can drive the simulated robot and set ROS "
+                "parameters."
+            )
+        )
+    ]
 
 
 def generate_launch_description():
@@ -74,6 +101,16 @@ def generate_launch_description():
         "foxglove",
         default_value="true",
         description=f"Launch Foxglove bridge on ws://localhost:{_PORTS.FOXGLOVE}",
+    )
+
+    rosbridge_address_arg = DeclareLaunchArgument(
+        "rosbridge_address",
+        default_value="127.0.0.1",
+        description=(
+            "Address for rosbridge, foxglove and web_video_server. The default "
+            "is this machine only. rosbridge_address:=0.0.0.0 opens all three "
+            "to the network with no authentication."
+        ),
     )
 
     world_arg = DeclareLaunchArgument(
@@ -207,7 +244,13 @@ def generate_launch_description():
         executable="web_video_server",
         name="web_video_server",
         output="screen",
-        parameters=[{"port": _PORTS.WEB_VIDEO_SERVER, "use_sim_time": True}],
+        parameters=[
+            {
+                "port": _PORTS.WEB_VIDEO_SERVER,
+                "address": LaunchConfiguration("rosbridge_address"),
+                "use_sim_time": True,
+            }
+        ],
         condition=IfCondition(LaunchConfiguration("rosbridge")),
     )
 
@@ -217,7 +260,12 @@ def generate_launch_description():
         executable="rosbridge_websocket",
         name="rosbridge_websocket",
         output="screen",
-        parameters=[{"port": _PORTS.ROSBRIDGE}],
+        parameters=[
+            {
+                "port": _PORTS.ROSBRIDGE,
+                "address": LaunchConfiguration("rosbridge_address"),
+            }
+        ],
         condition=IfCondition(LaunchConfiguration("rosbridge")),
     )
 
@@ -228,7 +276,12 @@ def generate_launch_description():
         executable="foxglove_bridge",
         name="foxglove_bridge",
         output="screen",
-        parameters=[{"port": _PORTS.FOXGLOVE, "address": "0.0.0.0"}],
+        parameters=[
+            {
+                "port": _PORTS.FOXGLOVE,
+                "address": LaunchConfiguration("rosbridge_address"),
+            }
+        ],
         condition=IfCondition(LaunchConfiguration("foxglove")),
     )
 
@@ -248,7 +301,9 @@ def generate_launch_description():
             bev_arg,
             rosbridge_arg,
             foxglove_arg,
+            rosbridge_address_arg,
             world_arg,
+            OpaqueFunction(function=_warn_if_exposed),
             gazebo,
             robot_state_publisher,
             spawn_entity,

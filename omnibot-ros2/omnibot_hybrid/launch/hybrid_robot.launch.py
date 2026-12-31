@@ -340,27 +340,25 @@ def generate_launch_description():
         condition=IfCondition(_bev_enabled),
     )
 
-    # ── ROSBridge WebSocket server ────────────────────────────────────────────
-    rosbridge_node = Node(
-        package="rosbridge_server",
-        executable="rosbridge_websocket",
-        name="rosbridge_websocket",
-        output="screen",
-        parameters=[{"port": _PORTS.ROSBRIDGE}],
-        condition=IfCondition(use_rosbridge),
-    )
-
-    # ── Foxglove bridge — browser-based live monitoring ───────────────────────
-    # Open https://app.foxglove.dev → Connect → ws://<robot-ip>:<foxglove port>
-    # Shows: 3D model, camera feeds, map, costmap, arm joints, mission status.
-    # Disable with: hybrid_robot.launch.py use_foxglove:=false
-    foxglove_node = Node(
-        package="foxglove_bridge",
-        executable="foxglove_bridge",
-        name="foxglove_bridge",
-        output="screen",
-        parameters=[{"port": _PORTS.FOXGLOVE, "address": "0.0.0.0"}],
-        condition=IfCondition(use_foxglove),
+    # ── ROSBridge + Foxglove through ohho-gateway (OHH-196) ──────────────────
+    # Both bind 127.0.0.1; LAN clients use wss://<robot-ip>:<gateway port>.
+    # Opt out: gateway:=false (no authentication, prints a warning).
+    # omnibot_bringup is looked up here and not declared in package.xml:
+    # it already exec_depends omnibot_hybrid, so declaring it makes a cycle.
+    ohho_gateway = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(
+                get_package_share_directory("omnibot_bringup"),
+                "launch",
+                "ohho_gateway.launch.py",
+            )
+        ),
+        launch_arguments={
+            "gateway": LaunchConfiguration("gateway"),
+            "start_rosbridge": use_rosbridge,
+            "start_foxglove": use_foxglove,
+            "start_web_video": "false",
+        }.items(),
     )
 
     # ── RViz (optional) ───────────────────────────────────────────────────────
@@ -406,12 +404,21 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "use_rosbridge",
                 default_value="true",
-                description=f"Start ROSBridge WebSocket server on port {_PORTS.ROSBRIDGE} for Android app",
+                description=f"Start rosbridge on port {_PORTS.ROSBRIDGE}. LAN clients use ohho-gateway.",
             ),
             DeclareLaunchArgument(
                 "use_foxglove",
                 default_value="true",
-                description=f"Start Foxglove bridge on port {_PORTS.FOXGLOVE} for browser-based monitoring",
+                description=f"Start Foxglove bridge on port {_PORTS.FOXGLOVE}. LAN clients use ohho-gateway.",
+            ),
+            DeclareLaunchArgument(
+                "gateway",
+                default_value="true",
+                description=(
+                    "Publish rosbridge and foxglove through ohho-gateway (TLS + "
+                    "bearer token). gateway:=false exposes them on 0.0.0.0 with "
+                    "no authentication."
+                ),
             ),
             DeclareLaunchArgument(
                 "use_bev",
@@ -481,8 +488,7 @@ def generate_launch_description():
             rosbag_recorder_node,
             mission_planner_node,
             bev_stitcher_node,
-            rosbridge_node,
-            foxglove_node,
+            ohho_gateway,
             rviz_node,
             Node(
                 package="omnibot_ota",
