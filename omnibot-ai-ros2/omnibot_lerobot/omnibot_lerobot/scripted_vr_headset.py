@@ -26,6 +26,7 @@ import subprocess
 import sys
 import time
 
+from omnibot_lerobot.pick_tries import held_out_seeds
 from omnibot_lerobot.scripted_vr_pick import (
     CONTROL_MODE_TOPIC,
     GATED_ARM_TOPIC,
@@ -97,6 +98,13 @@ def main(args=None) -> int:
             self.seed = int(self.get_parameter("pick_place_seed").value)
             if self.episodes < 1:
                 raise ValueError("episodes must be >= 1")
+            held_out = held_out_seeds(self.seed, self.episodes)
+            if self.follow_cube and held_out:
+                raise ValueError(
+                    f"seeds {held_out[0]} to {held_out[-1]} are test tries. A model "
+                    "trained on them would be scored on scenes it has seen. "
+                    "Choose another pick_place_seed."
+                )
 
             self.arm_pub = self.create_publisher(JointState, RAW_ARM_TOPIC, 10)
             self.base_pub = self.create_publisher(Twist, RAW_BASE_TOPIC, 10)
