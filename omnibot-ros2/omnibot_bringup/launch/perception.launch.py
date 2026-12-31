@@ -8,7 +8,7 @@ Starts:
   3. astra_camera_node (astra_pro profile) (Orbbec Astra Pro — RGB + depth via ros2_astra_camera)
   4. depthimage_to_laserscan        (depth → /scan for SLAM)
   5. bev_stitcher_node              (4 base cams → /camera/base/bev/image_raw)
-  6. foxglove_bridge                (ws://pi-ip:<foxglove port> — workstation browser viewer)
+  6. foxglove_bridge                (ws://localhost:<foxglove port> — this machine only)
   7. web_video_server               (http://pi-ip:<web_video_server port> — low-latency MJPEG browser viewer)
   8. rviz2                          (optional — default false; run viewer on workstation)
 
@@ -40,15 +40,26 @@ View streams in browser (workstation):
     http://pi-ip:<web_video_server port>/stream?topic=/camera/wrist/image_raw    — wrist
     http://pi-ip:<web_video_server port>/stream?topic=/camera/depth/image_raw    — depth
 
-View outputs via Foxglove (workstation):
+View outputs in RViz (workstation, over DDS):
     ros2 launch omnibot_bringup perception_viewer.launch.py
+
+View outputs in Foxglove:
+    foxglove_bridge listens on 127.0.0.1. From a workstation, either connect
+    through ohho-gateway (robot.launch.py starts it), or pass
+    foxglove_address:=0.0.0.0 on a network you trust. That port has no
+    authentication: anyone who reaches it can drive the robot.
 """
 
 import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, TimerAction
+from launch.actions import (
+    DeclareLaunchArgument,
+    LogInfo,
+    OpaqueFunction,
+    TimerAction,
+)
 from launch.conditions import IfCondition
 from launch.substitutions import Command, LaunchConfiguration
 from launch_ros.actions import Node
@@ -79,6 +90,26 @@ def _load_ohho_ports():
 
 _PORTS = _load_ohho_ports()
 
+_LOOPBACK = ("127.0.0.1", "localhost", "::1")
+
+
+def _warn_if_foxglove_exposed(context):
+    """Say so when foxglove listens beyond this machine."""
+    enabled = LaunchConfiguration("foxglove").perform(context).strip().lower()
+    address = LaunchConfiguration("foxglove_address").perform(context).strip()
+    if enabled not in ("true", "1", "yes") or address in _LOOPBACK:
+        return []
+    return [
+        LogInfo(
+            msg=(
+                "OHHO WARNING: foxglove_address:="
+                f"{address!r} exposes foxglove ({_PORTS.FOXGLOVE}) WITHOUT "
+                "authentication. Anyone on the network can drive the robot "
+                "and set ROS parameters."
+            )
+        )
+    ]
+
 
 def generate_launch_description():
     pkg_desc = get_package_share_directory("omnibot_description")
@@ -98,8 +129,18 @@ def generate_launch_description():
     declare_foxglove = DeclareLaunchArgument(
         "foxglove",
         default_value="true",
-        description=f"Foxglove WebSocket bridge (ws://pi-ip:{_PORTS.FOXGLOVE})",
+        description=f"Foxglove WebSocket bridge (ws://localhost:{_PORTS.FOXGLOVE})",
     )
+    declare_foxglove_address = DeclareLaunchArgument(
+        "foxglove_address",
+        default_value="127.0.0.1",
+        description=(
+            "Address foxglove_bridge listens on. The default is this machine "
+            "only. foxglove_address:=0.0.0.0 opens it to the network with no "
+            "authentication."
+        ),
+    )
+
     declare_web_video_address = DeclareLaunchArgument(
         "web_video_address",
         default_value="0.0.0.0",
@@ -323,7 +364,8 @@ def generate_launch_description():
     )
 
     # ── 7. Foxglove bridge — browser / workstation viewer ─────────────────────
-    # Open https://app.foxglove.dev → Connect → ws://<pi-ip>:<foxglove port>
+    # Open https://app.foxglove.dev → Connect → ws://localhost:<foxglove port>
+    # LAN access needs foxglove_address:=0.0.0.0 (no authentication).
     # Delayed 4 s so <foxglove port> is guaranteed free after a restart.
     foxglove_bridge = TimerAction(
         period=4.0,
@@ -334,7 +376,12 @@ def generate_launch_description():
                 name="foxglove_bridge",
                 output="screen",
                 condition=IfCondition(LaunchConfiguration("foxglove")),
-                parameters=[{"port": _PORTS.FOXGLOVE, "address": "0.0.0.0"}],
+                parameters=[
+                    {
+                        "port": _PORTS.FOXGLOVE,
+                        "address": LaunchConfiguration("foxglove_address"),
+                    }
+                ],
             )
         ],
     )
@@ -390,6 +437,8 @@ def generate_launch_description():
         [
             declare_rviz,
             declare_foxglove,
+            declare_foxglove_address,
+            OpaqueFunction(function=_warn_if_foxglove_exposed),
             declare_web_video,
             declare_web_video_address,
             declare_robot_state_publisher,

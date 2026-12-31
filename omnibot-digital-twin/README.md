@@ -57,7 +57,7 @@ Or targeting this directory directly:
 docker compose -f omnibot-digital-twin/docker/docker-compose.yml up sim
 ```
 
-The CPU file above forces llvmpipe. The Foxglove bridge listens on `ws://localhost:8765`, and ROSBridge listens on port 9090. For the RTX 5060 Ti VR profile (Ogre2 EGL, three cameras, rosbridge on 9090 and web_video_server on 8080, both published on 127.0.0.1), run the GPU file on its own:
+The CPU file above forces llvmpipe. The Foxglove bridge listens on `ws://localhost:8765` (this machine only; `OHHO_FOXGLOVE_ADDRESS=0.0.0.0` opens it without authentication), and ROSBridge listens on port 9090. For the RTX 5060 Ti VR profile (Ogre2 EGL, three cameras, rosbridge on 9090 and web_video_server on 8080, both published on 127.0.0.1), run the GPU file on its own:
 
 ```bash
 docker compose -f omnibot-digital-twin/docker/docker-compose.gpu.yml up sim-vr

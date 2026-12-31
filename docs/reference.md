@@ -166,6 +166,8 @@ pip install -r omnibot-ai-engines/rl_engine/requirements.txt
 
 `sim.launch.py` binds rosbridge to `127.0.0.1` by default. `robot.launch.py` and `master/omnibot_pi.launch.py` include [`ohho_gateway.launch.py`](../omnibot-ros2/omnibot_bringup/launch/ohho_gateway.launch.py) by default. That snippet binds rosbridge, foxglove, and web_video_server to `127.0.0.1` and publishes them through the `ohho-gateway` process on `wss://<host>:8443/rosbridge` and `wss://<host>:8443/foxglove`, or on `https://<host>:8443/video/...` for video. The gateway accepts a bearer token or `?token=` and redacts both forms from logs. It also opens a plain `ws://`/`http://` listener on `127.0.0.1:9080` by default; `--tls-only` disables that listener. `gateway:=false` prints a warning and binds those three servers to every network interface with no authentication.
 
+`perception.launch.py`, `isaac_sim.launch.py`, `sim_navigation.launch.py`, and both CPU Compose files start foxglove without the gateway, so they bind it to `127.0.0.1`. `foxglove_address:=0.0.0.0` (Compose: `OHHO_FOXGLOVE_ADDRESS=0.0.0.0`) opens it to the network without authentication and logs a warning. To watch a robot from a workstation without that opt-out, connect to `wss://<host>:8443/foxglove` on the gateway that `robot.launch.py` starts.
+
 Decision and the client changes for Quest, Android, and Connect: [ADR](adr/OHH-196-authenticated-gateway.md), [client follow-ups](security/OHH-196-client-followups.md). OHH-198 can include the same snippet from a `vr:=true` sim profile. Start `sim.launch.py` with `rosbridge:=false` when that profile starts rosbridge itself, so port 9090 is not claimed twice.
 
 ## Quest to a WSL2 sim on Windows (OHH-205)

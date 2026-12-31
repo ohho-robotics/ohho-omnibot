@@ -26,7 +26,12 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from ament_index_python.packages import get_package_share_directory
 from nav2_sim_params import write_merged_params
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.actions import (
+    DeclareLaunchArgument,
+    IncludeLaunchDescription,
+    LogInfo,
+    OpaqueFunction,
+)
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -59,6 +64,27 @@ _PORTS = _load_ohho_ports()
 
 # Spawn pose used by omnibot_bringup sim.launch.py (-x 0 -y 0, yaw 0).
 DEFAULT_INITIAL_POSE = {"x": 0.0, "y": 0.0, "yaw": 0.0}
+
+
+_LOOPBACK = ("127.0.0.1", "localhost", "::1")
+
+
+def _warn_if_foxglove_exposed(context):
+    """Say so when foxglove listens beyond this machine."""
+    enabled = LaunchConfiguration("foxglove").perform(context).strip().lower()
+    address = LaunchConfiguration("foxglove_address").perform(context).strip()
+    if enabled not in ("true", "1", "yes") or address in _LOOPBACK:
+        return []
+    return [
+        LogInfo(
+            msg=(
+                "OHHO WARNING: foxglove_address:="
+                f"{address!r} exposes foxglove ({_PORTS.FOXGLOVE}) WITHOUT "
+                "authentication. Anyone on the network can drive the robot "
+                "and set ROS parameters."
+            )
+        )
+    ]
 
 
 def _launch(context, *args, **kwargs):
@@ -169,12 +195,13 @@ def _launch(context, *args, **kwargs):
             parameters=[
                 {
                     "port": _PORTS.FOXGLOVE,
-                    "address": "0.0.0.0",
+                    "address": LaunchConfiguration("foxglove_address"),
                     "use_sim_time": True,
                 }
             ],
         )
         nodes.append(foxglove_node)
+        nodes.extend(_warn_if_foxglove_exposed(context))
 
     if autonavigate:
         waypoint_navigator = Node(
@@ -229,6 +256,15 @@ def generate_launch_description():
                 "foxglove",
                 default_value="false",
                 description=f"Launch Foxglove bridge on port {_PORTS.FOXGLOVE}",
+            ),
+            DeclareLaunchArgument(
+                "foxglove_address",
+                default_value="127.0.0.1",
+                description=(
+                    "Address foxglove_bridge listens on. The default is this "
+                    "machine only. foxglove_address:=0.0.0.0 opens it to the "
+                    "network with no authentication."
+                ),
             ),
             DeclareLaunchArgument(
                 "route",
