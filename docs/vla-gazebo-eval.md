@@ -57,6 +57,52 @@ stays false even if the cube happens to end in the bin.
 
 The OhhO workspace uses all three for **Run in simulation**.
 
+## The 50 test tries
+
+Every arm method is scored on the same 50 tries, so their scores can be
+compared. They are in `omnibot_lerobot/config/cube_pick_50.json`: seeds 5000 to
+5049, layout `low`, 60 simulated seconds each, with the exact cube and bin
+positions. A run that uses all of them records `"try_set": "cube_pick_50"`. If
+the scene code no longer produces those positions, the run stops instead of
+giving a score.
+
+`scripted_vr_headset` refuses to record low-table demonstrations on these
+seeds. Use other seeds, such as 6000 and up, while tuning a method.
+
+Put the model server and the simulator on the same Docker network. Going
+through `host.docker.internal` on Windows lost 2 to 3 of every 100 answers, and
+a lost answer lowers the score without saying anything about the model.
+
+```bash
+docker network create ohho-score
+# start `ohho serve` in a container named model-server on that network, then:
+docker run --rm --network ohho-score --entrypoint bash \
+  -v "$PWD:/repo:ro" -v "$PWD/runs/act:/out" omnibot-sim:local \
+  /repo/scripts/demo_path_sim.sh eval 50 5000 \
+  model_type:=serve checkpoint:=/path/on/the/server \
+  serve_url:=http://model-server:8765 camera_width:=320 camera_rate:=15
+
+python scripts/compare_pick_scores.py ACT=runs/act "Diffusion Policy=runs/dp"
+```
+
+The comparison shows each score with its likely range, the tries only one
+method solved, and how often luck alone would give that gap. It also shows late
+and lost answers. Fifty tries can separate a good method from a poor one, not
+two close ones.
+
+Scores on 31 December 2026. Each model was trained once on the same 100
+simulated demonstrations for 24,000 steps, and served from an RTX 5060 Ti.
+
+| Method | Picks | Likely range | Only it / only ACT | By luck | Answer time p50 / p95 (ms) | Late | Lost |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| ACT | 21 of 50 | 29% to 56% |  |  | 14 / 45 | 0 | 1 |
+| Behaviour cloning | 13 of 50 | 16% to 40% | 9 / 17 | 0.17 | 14 / 41 | 0 | 1 |
+| Diffusion Policy | 14 of 50 | 17% to 42% | 8 / 15 | 0.21 | 16 / 101 | 1476 | 1 |
+
+These gaps could be luck. Diffusion Policy also lost about 1 in 18 answers to
+the 100 ms limit. Two ACT tries (seeds 5041 and 5047) ended as `pose_unread` and
+count as failures.
+
 ## GPU machine
 
 Use a ROS 2 Jazzy + Gazebo Harmonic image, `--gpus all`, and a unique

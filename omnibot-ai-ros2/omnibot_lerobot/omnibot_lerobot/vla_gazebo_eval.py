@@ -38,6 +38,7 @@ from omnibot_lerobot.scripted_vr_pick import (
     isolation_failure,
     lead_toward,
 )
+from omnibot_lerobot import pick_tries
 from omnibot_lerobot.trial_video import TrialVideo, to_bgr
 from omnibot_lerobot.vr_action import positions_for_joints
 
@@ -410,6 +411,7 @@ def make_trial_row(
     detail: str,
     cube: Sequence[float] | None = None,
     bin_pose: Sequence[float] | None = None,
+    inference_errors: int = 0,
 ) -> dict[str, Any]:
     return {
         "trial": int(trial),
@@ -418,6 +420,7 @@ def make_trial_row(
         "outcome": outcome,
         "duration_s": round(float(duration_s), 3),
         "guard_trips": guard_trips(black_frame, stale_inference),
+        "inference_errors": int(inference_errors),
         "latency_ms": _round_stats(latency_stats(samples_ms)),
         "detail": _public_text(detail),
         "cube_xyz": _xyz(cube),
@@ -456,6 +459,7 @@ def make_eval_document(
     final_control_mode: str = "",
     final_policy_enabled: bool | None = None,
     not_run_reason: str | None = None,
+    try_set: str | None = None,
 ) -> dict[str, Any]:
     """Build a schema-valid log. A run that did not happen stores no scores."""
     seed_list = [int(seed) for seed in seeds]
@@ -512,6 +516,7 @@ def make_eval_document(
         "lerobot_version": lerobot_version,
         "world": world,
         "seeds": seed_list,
+        "try_set": try_set if run_status == "ran" else None,
         "trials": len(seed_list),
         "successes": successes,
         "success_rate": success_rate,
@@ -571,6 +576,7 @@ def render_markdown(document: Mapping[str, Any]) -> str:
         f"- LeRobot: {document.get('lerobot_version')}",
         f"- World: {document.get('world')}",
         f"- Seeds: {document.get('seeds')}",
+        f"- Test set: {document.get('try_set')}",
         f"- Trials: {document.get('trials')}",
         f"- Successes: {success_text}",
         f"- Success rate: {rate_text}",
@@ -950,6 +956,17 @@ class VlaGazeboEval(Node):
             self._arm_mode_restore = "policy"
         self._hold_teleop()
         seeds = seeds_from_start(self._seed_start, self._trials)
+        try_set = None
+        if pick_tries.is_full_set(seeds, self._layout, self._trial_timeout_s):
+            moved = pick_tries.moved_tries(spawn_api().layout_for_seed)
+            if moved:
+                self._write_not_run(
+                    f"the scene for tries {moved} no longer matches "
+                    f"{pick_tries.NAME}.json, so the score would not compare",
+                    runtime=runtime,
+                )
+                return 2
+            try_set = pick_tries.NAME
         rows = []
         for index, seed in enumerate(seeds, start=1):
             self.get_logger().info(f"trial {index} seed {seed}")
@@ -1019,6 +1036,7 @@ class VlaGazeboEval(Node):
             max_observed_joint_delta_rad=observed_delta,
             final_control_mode=final_mode,
             final_policy_enabled=final_enable,
+            try_set=try_set,
         )
         json_path, _md_path = write_eval_logs(self._output_dir, document)
         self.get_logger().info(
@@ -1235,6 +1253,7 @@ class VlaGazeboEval(Node):
             black_before = self._guard_counts["black_frame"]
             stale_before = self._guard_counts["stale_inference"]
             sample_before = len(self._samples_ms)
+            errors_before = self._inference_errors
         try:
             self._enable_policy()
             started = self._now()
@@ -1287,6 +1306,7 @@ class VlaGazeboEval(Node):
                 black = self._guard_counts["black_frame"] - black_before
                 stale = self._guard_counts["stale_inference"] - stale_before
                 samples = list(self._samples_ms[sample_before:])
+                errors = self._inference_errors - errors_before
             return make_trial_row(
                 trial,
                 seed,
@@ -1299,6 +1319,7 @@ class VlaGazeboEval(Node):
                 detail,
                 cube,
                 bin_pose,
+                errors,
             )
         finally:
             self._hold_after_trial()

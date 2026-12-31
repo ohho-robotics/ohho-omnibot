@@ -57,6 +57,7 @@
       "type": "array",
       "items": {"type": "integer"}
     },
+    "try_set": {"type": ["string", "null"]},
     "trials": {"type": "integer", "minimum": 0},
     "successes": {"type": ["integer", "null"], "minimum": 0},
     "success_rate": {"type": ["number", "null"]},
@@ -129,6 +130,7 @@
           "trial": {"type": "integer", "minimum": 1},
           "seed": {"type": "integer"},
           "success": {"type": "boolean"},
+          "inference_errors": {"type": "integer", "minimum": 0},
           "outcome": {"enum": ["success", "timeout", "pose_unread"]},
           "duration_s": {"type": "number", "minimum": 0},
           "guard_trips": {
