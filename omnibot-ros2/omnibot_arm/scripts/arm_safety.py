@@ -7,6 +7,8 @@ OHH-100 (policy node clamps) must reuse MAX_JOINT_DELTA_RAD — the same
 0.15 rad per cycle limit. Do not rename that constant.
 """
 
+import math
+
 from arm_math import clamp_radians
 
 # Maximum joint-target change per accepted command, in radians.
@@ -26,6 +28,28 @@ def open_hardware_bus(simulate, lerobot_available):
     if simulate:
         return False
     return bool(lerobot_available)
+
+
+def complete_command(names, positions, joint_names, held):
+    """Fill joints a command leaves out from held. Return (positions, error).
+
+    A joint that is not named keeps held (the last target, or the measured
+    pose before the first one). It never becomes 0.0. Names that are not arm
+    joints are ignored. positions is None when the command cannot be used.
+    """
+    if len(names) != len(positions):
+        return None, f"{len(names)} names but {len(positions)} positions"
+    given = {
+        name: float(position)
+        for name, position in zip(names, positions)
+        if name in joint_names
+    }
+    if not given:
+        return None, f"no arm joint in {list(names)}"
+    bad = [name for name, position in given.items() if not math.isfinite(position)]
+    if bad:
+        return None, f"position is not finite for {bad}"
+    return [given.get(name, held[i]) for i, name in enumerate(joint_names)], None
 
 
 class TorqueAction:

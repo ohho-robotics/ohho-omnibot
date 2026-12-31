@@ -60,7 +60,9 @@ ros2 run omnibot_arm arm_sim_scripted_move.py
 
 The VR profile is [`sim_vr.launch.py`](../omnibot-ros2/omnibot_bringup/launch/sim_vr.launch.py). It includes this launch with `world:=apartment` and `vr:=true`, so Gazebo follows `/cmd_vel/out`. rosbridge and `web_video_server` bind `127.0.0.1` unless `rosbridge_address` is set with the gateway off. The real-robot command is [`robot_vr.launch.py`](../omnibot-ros2/omnibot_bringup/launch/robot_vr.launch.py). Both load [`vr_topic_contract.yaml`](../omnibot-ros2/omnibot_bringup/config/vr_topic_contract.yaml). The Pi CPU table and the systemd unit are in [vr.md](vr.md). The unit is not enabled by this repo.
 
-`ros_gz_bridge` topics. `rosbridge:=true` (the default) also starts `rosbridge_websocket` on port 9090. The sim-smoke test passes `rosbridge:=false` and does not start rosbridge:
+Every launch file that starts `rosbridge_websocket` also starts `rosapi`, which answers `/rosapi/nodes`, `/rosapi/topics`, `/rosapi/get_time` and the other `/rosapi/*` queries. It includes parameter services (`get_param`, `set_param`, `delete_param`, `get_param_names`) that act on any node. These launch files set no rosbridge `services_glob`, so a client can already call a node's own `set_parameters` service; `rosapi` makes parameters easier to find but is not a new permission. Anyone who can reach rosbridge, including a holder of the gateway token, can change parameters. Setting `params_glob` on `rosapi` alone would not stop that.
+
+`ros_gz_bridge` topics. `rosbridge:=true` (the default) also starts `rosbridge_websocket` on port 9090 and the `rosapi` node. The sim-smoke test passes `rosbridge:=false` and starts neither:
 
 | Topic | Type |
 |---|---|
@@ -164,7 +166,7 @@ pip install -r omnibot-ai-engines/rl_engine/requirements.txt
 
 ## LAN and cloud transport (OHH-196)
 
-`sim.launch.py` binds rosbridge to `127.0.0.1` by default. `robot.launch.py` and `master/omnibot_pi.launch.py` include [`ohho_gateway.launch.py`](../omnibot-ros2/omnibot_bringup/launch/ohho_gateway.launch.py) by default. That snippet binds rosbridge, foxglove, and web_video_server to `127.0.0.1` and publishes them through the `ohho-gateway` process on `wss://<host>:8443/rosbridge` and `wss://<host>:8443/foxglove`, or on `https://<host>:8443/video/...` for video. The gateway accepts a bearer token or `?token=` and redacts both forms from logs. It also opens a plain `ws://`/`http://` listener on `127.0.0.1:9080` by default; `--tls-only` disables that listener. `gateway:=false` prints a warning and binds those three servers to every network interface with no authentication.
+`sim.launch.py` binds rosbridge to `127.0.0.1` by default, and `simulation.launch.py` does the same for rosbridge, foxglove, and web_video_server; `rosbridge_address:=0.0.0.0` opens them to the network with no authentication. `robot.launch.py`, `master/omnibot_pi.launch.py`, `mobile_manipulation.launch.py`, and `hybrid_robot.launch.py` include [`ohho_gateway.launch.py`](../omnibot-ros2/omnibot_bringup/launch/ohho_gateway.launch.py) by default, so the robot needs the [`ohho-gateway`](../ohho-gateway/README.md) package installed. That snippet binds rosbridge, foxglove, and web_video_server to `127.0.0.1` and publishes them through the `ohho-gateway` process on `wss://<host>:8443/rosbridge` and `wss://<host>:8443/foxglove`, or on `https://<host>:8443/video/...` for video. The gateway accepts a bearer token or `?token=` and redacts both forms from logs. It also opens a plain `ws://`/`http://` listener on `127.0.0.1:9080` by default; `--tls-only` disables that listener. `gateway:=false` prints a warning and binds those three servers to every network interface with no authentication.
 
 Decision and the client changes for Quest, Android, and Connect: [ADR](adr/OHH-196-authenticated-gateway.md), [client follow-ups](security/OHH-196-client-followups.md). OHH-198 can include the same snippet from a `vr:=true` sim profile. Start `sim.launch.py` with `rosbridge:=false` when that profile starts rosbridge itself, so port 9090 is not claimed twice.
 
@@ -180,7 +182,7 @@ A Quest on Wi-Fi reaches rosbridge and `web_video_server` on the Windows LAN add
 
 | Arm input | Who publishes | Forwarded when |
 |---|---|---|
-| `/arm/joint_commands/teleop` | `teleop_safety` (clients publish `/arm/joint_commands/teleop_raw`) | `/control_mode` is `teleop` and `/emergency_stop` is false |
+| `/arm/joint_commands/teleop` | `teleop_safety` (clients, and the [leader arm](leader-teleop.md) when enabled, publish `/arm/joint_commands/teleop_raw`) | `/control_mode` is `teleop` and `/emergency_stop` is false |
 | `/arm/joint_commands/policy` | `policy_node` | `vla` or `nav2`, arm source `policy`, e-stop clear |
 | `/arm/joint_commands` | deprecated alias of the policy input (one release) | same gate as `/arm/joint_commands/policy` |
 | `/arm/joint_commands/rl` | `rl_arm_node` | `rl_nav`, arm source `rl_arm`, e-stop clear |

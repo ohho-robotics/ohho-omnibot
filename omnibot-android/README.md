@@ -172,6 +172,12 @@ Open [`omnibot-android/`](.) in Android Studio and let Gradle sync. From that di
 
 This repository does not contain `launch_rosbridge.sh`. The app's default address is `192.168.1.100` port `9090` in [`Constants.kt`](app/src/main/kotlin/com/varunvaidhiya/robotcontrol/utils/Constants.kt). Camera MJPEG needs `web_video_server` on the robot computer. Neither is started by this Android project.
 
+This app uses plain `ws://` and sends no token. `hybrid_robot.launch.py` and
+`mobile_manipulation.launch.py` keep rosbridge on `127.0.0.1` behind
+`ohho-gateway`, so the app reaches it only with `gateway:=false`, which lets
+anyone on the network drive the robot without a password. For Gazebo, use
+`simulation.launch.py rosbridge_address:=0.0.0.0`, with the same risk.
+
 ---
 
 ## Key Dependencies

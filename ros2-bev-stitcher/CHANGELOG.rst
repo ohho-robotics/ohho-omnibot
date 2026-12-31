@@ -4,6 +4,15 @@ Changelog for package ros2_bev_stitcher
 
 1.2.0 (unreleased)
 ------------------
+* Fix camera poses never being read from TF: the import failed on Jazzy, the
+  lookup ran before the node was spinning, and the optical-frame quaternion was
+  read as plain roll/pitch/yaw
+* Fix ``auto`` mode replacing a saved ``.npz`` calibration with computed geometry
+  once camera_info arrived
+* Fix image pixels above the horizon being drawn behind the camera, in the
+  stitcher and in ``bev_cal_ui``
+* ``camera_rotation``: apply ``roll``, which was accepted but ignored
+* Fix ``calibration_mode:=ipm`` crashing at startup
 * ``docs/CALIBRATION.md``: real-robot USB camera calibration and GIF recording steps (OHH-56)
 * ``calibrate_bev_ipm``: headless IPM ``.npz`` writer (no ROS)
 * ``bev_real_cameras.launch.py`` + ``config/bev_params_real.yaml`` for ``/camera/base/bev/image_raw``

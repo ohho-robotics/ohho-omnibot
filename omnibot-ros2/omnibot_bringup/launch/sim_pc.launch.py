@@ -64,7 +64,7 @@ def generate_launch_description():
     # output topic /camera/base/bev/image_raw over DDS.
     bev_stitcher = Node(
         package="omnibot_lerobot",
-        executable="bev_stitcher_node.py",
+        executable="bev_stitcher_node",
         name="bev_stitcher_node",
         output="screen",
         parameters=[bev_params],

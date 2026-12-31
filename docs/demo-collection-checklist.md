@@ -18,6 +18,8 @@ OHH-48 (`ohh-48-lerobot-recorder`) is the live LeRobot v2 path. Use it. The piec
 | Quality filter | `python -m data_engine.scripts.filter_episodes` | [`filter_episodes.py`](../omnibot-ai-engines/data_engine/scripts/filter_episodes.py). |
 | Sync numbers for the card | `python -m data_engine.scripts.measure_sync_jitter --dataset <output_dir>` | [OHH-48 script](../omnibot-ai-engines/data_engine/scripts/measure_sync_jitter.py). Paste the JSON into the card. Leave the cells blank if you have not run it. |
 
+`lerobot_record.launch.py` records a leader arm but does not make the follower copy it. For that, see [leader-teleop.md](leader-teleop.md).
+
 `lerobot_record.launch.py` needs `ohho-os` and `PYTHONPATH` including `omnibot-ai-engines`. If that import fails, the node logs a numpy fallback and writes `episode_#####/data.npz`. Those files are outside the LeRobot v2 layout. They are excluded from `kept` and from the Hub repo.
 
 Layout, camera keys, and the 9-D state/action spec: [data engine README](../omnibot-ai-engines/data_engine/README.md), [`camera_keys.py`](../omnibot-ai-engines/data_engine/schema/camera_keys.py) (`observation.images.wrist`, `observation.images.bev`), [`constants.py`](../omnibot-ai-engines/data_engine/schema/constants.py). End-to-end context: [TRAINING_GUIDE.md](../omnibot-ai-engines/data_engine/TRAINING_GUIDE.md) sections 3 and 4. Pre-record topic checks are in TRAINING_GUIDE §1.3.

@@ -4,6 +4,7 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 
 def generate_launch_description():
@@ -49,7 +50,10 @@ def generate_launch_description():
                         "ground_z": LaunchConfiguration("ground_z"),
                         "use_tf": LaunchConfiguration("use_tf"),
                         "base_frame": LaunchConfiguration("base_frame"),
-                        "tf_frame_pattern": LaunchConfiguration("tf_frame_pattern"),
+                        # "{name}_..." is not valid YAML, so keep it a plain string.
+                        "tf_frame_pattern": ParameterValue(
+                            LaunchConfiguration("tf_frame_pattern"), value_type=str
+                        ),
                         "use_camera_info": LaunchConfiguration("use_camera_info"),
                         "output_topic": LaunchConfiguration("output_topic"),
                     }

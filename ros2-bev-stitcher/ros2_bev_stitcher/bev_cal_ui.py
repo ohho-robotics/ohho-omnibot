@@ -45,6 +45,7 @@ except ImportError:
 from ros2_bev_stitcher.bev_ipm import (
     compute_ipm_homography,
     camera_rotation,
+    in_front_of_camera_mask,
     DEFAULT_CAMERA_CONFIGS,
     DEFAULT_INTRINSICS,
 )
@@ -348,6 +349,8 @@ class BevCalUI(Node):
             w = cv2.warpPerspective(
                 src_ones, homographies[name], (self._canvas, self._canvas)
             )
+            # Zero weight also drops these pixels from the warped image.
+            w[~in_front_of_camera_mask(homographies[name], self._canvas)] = 0.0
             weights[name] = w
         return weights
 

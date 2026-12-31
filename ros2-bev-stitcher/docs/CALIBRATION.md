@@ -17,7 +17,7 @@ On the robot (Raspberry Pi), with ROS 2 Jazzy sourced:
    ```
 
 2. **TF** — `robot_state_publisher` must be running so each
-   `{name}_camera_optical_frame` is published relative to `base_link`.
+   `{name}_camera_optical_frame` is published relative to `base_footprint`.
 
 3. **Topics** — confirm all four feeds exist:
 

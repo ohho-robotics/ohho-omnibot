@@ -157,7 +157,7 @@ encoding and `output_frame_id` in the header.
 | Parameter | Default | Description |
 |---|---|---|
 | `<camera>.position` | varies | Camera position [x, y, z] in base_link (m) |
-| `<camera>.orientation_rpy` | varies | Camera orientation [roll, pitch, yaw] (rad) |
+| `<camera>.orientation_rpy` | varies | Camera orientation [yaw, pitch, roll] (rad). Yaw 0 = forward, positive pitch = down, roll = twist about the lens axis |
 | `<camera>.fx` | `320.0` | Focal length x (pixels) |
 | `<camera>.fy` | `320.0` | Focal length y (pixels) |
 | `<camera>.cx` | `320.0` | Principal point x |
@@ -257,7 +257,7 @@ For each camera:
 
 For each camera:
   img → warpPerspective(H_final) → warped_canvas
-  blend_weight = warpPerspective(ones, H_final)
+  blend_weight = warpPerspective(ones, H_final), 0 behind the camera
 
 Final BEV = Σ(warped_i × weight_i) / Σ(weight_i)
 ```

@@ -115,6 +115,9 @@ class YahboomControllerNode(Node):
 
         # Store latest command for throttling
         self.current_twist = Twist()
+        # True while the last motion packet written to the board was not zero.
+        # Kept apart from cmd_vx/vy/wa, which are cleared before a zero is sent.
+        self._board_moving = False
 
         # Emergency stop: latched until /ohho/estop_reset. The joystick reaches
         # this node without passing a mux, so the latch has to be here too.
@@ -291,6 +294,8 @@ class YahboomControllerNode(Node):
             #    self.get_logger().info(f"TX: {[hex(x) for x in packet]}")
 
             self.serial_port.write(bytearray(packet))
+            if msg_type == 0x12:
+                self._board_moving = any(payload[1:])  # byte 0 is CAR_TYPE
             time.sleep(0.002)  # Critical delay
 
         except Exception as e:
@@ -377,10 +382,18 @@ class YahboomControllerNode(Node):
             self.get_logger().error(f"Joy Error: {e}")
 
     def cmd_vel_callback(self, msg):
-        # Just store the command. Do NOT send to serial here.
-        # This prevents flooding the serial bus if joy publisher is fast.
+        # A stop must not wait up to 50 ms for the timer. It is sent only while
+        # the board is moving, so a stream of zeros adds at most one packet per
+        # tick. This and the timer share the node's default callback group, which
+        # runs one callback at a time, so packets cannot interleave.
+        is_stop = msg.linear.x == 0 and msg.linear.y == 0 and msg.angular.z == 0
+        if is_stop and self._board_moving:
+            self.send_packet(0x12, struct.pack("<bhhh", 1, 0, 0, 0))
+
         if self._emergency_stop:
             return
+        # Other commands are only stored. The timer sends them, which keeps a
+        # fast publisher from flooding the serial bus.
         self.current_twist = msg
 
     def send_motion_command(self):
@@ -551,7 +564,8 @@ class YahboomControllerNode(Node):
             ts = TransformStamped()
             ts.header.stamp = stamp.to_msg()
             ts.header.frame_id = "odom"
-            ts.child_frame_id = "base_link"
+            # The URDF root, same frame as the EKF (robot_localization.yaml).
+            ts.child_frame_id = "base_footprint"
             ts.transform.translation.x = self.x_pos
             ts.transform.translation.y = self.y_pos
             ts.transform.translation.z = 0.0

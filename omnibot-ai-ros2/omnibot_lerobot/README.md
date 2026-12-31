@@ -103,6 +103,8 @@ The bridge then publishes `msg.data` as a JSON string. Parse that string. Do not
 | Base action (3) | Last twist on `vr_base_command_topic` (default `/cmd_vel/teleop`). `/cmd_vel/out` is the same teleop-only fallback. |
 | State (9) | Follower `/arm/joint_states` plus `/odom` (`vx`, `vy`, `wz`). |
 
+A joint missing from an arm message keeps its last known value, in both `leader` and `vr` mode. Frames are skipped while a joint has no known value. Both cases log a warning.
+
 `vr_action_prefer:=teleop` (default) uses the dedicated topic whenever a sample has arrived. `vr_action_prefer:=mux` uses the mux output when control mode is teleop, which is the command the mux is forwarding. Point `vr_arm_command_topic` at the post-safety stream if teleop safety republishes on a different name. The recorder only subscribes. It does not publish joint commands or base twists.
 
 Episode control in vr mode is the `/ohho/record` services above. A joystick is not required. If a joystick is connected, RB/LB still call the same start, save, and discard path.

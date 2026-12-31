@@ -14,8 +14,8 @@ This document records measured topic rates from a **real** dual-machine session.
 | `ROS_DOMAIN_ID` | TODO: confirm matches env file |
 | Pi IP | TODO: `OMNIBOT_PI_IP` |
 | Workstation IP | TODO: `OMNIBOT_WORKSTATION_IP` |
-| Pi launch | TODO: e.g. `ros2 launch omnibot_bringup master/omnibot_pi.launch.py` |
-| Workstation launch | TODO: e.g. `ros2 launch omnibot_bringup master/omnibot_workstation.launch.py` |
+| Pi launch | TODO: e.g. `ros2 launch omnibot_bringup omnibot_pi.launch.py` |
+| Workstation launch | TODO: e.g. `ros2 launch omnibot_bringup omnibot_workstation.launch.py` |
 | Policy node / rate | TODO: e.g. `policy_inference.launch.py`, `policy_hz` parameter |
 
 ## `ros2 topic hz` measurements

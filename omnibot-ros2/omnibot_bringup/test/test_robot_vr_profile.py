@@ -469,6 +469,7 @@ def _fake_main():
     assert "rosbridge_websocket" in names
     assert names.count("cmd_vel_mux") == 1
     assert names.count("rosbridge_websocket") == 1
+    assert names.count("rosapi") == 1
 
     def _path(item):
         source = getattr(item, "source", None)
@@ -518,6 +519,8 @@ def _fake_main():
         owned_values["rosbridge_address"] = "0.0.0.0"
         owned = opaque.function(Context(owned_values, owned_shares))
     assert not any(getattr(item, "name", "") == "rosbridge_websocket" for item in owned)
+    # The gateway snippet starts rosapi beside its own rosbridge.
+    assert not any(getattr(item, "name", "") == "rosapi" for item in owned)
     gateway = next(item for item in owned if _path(item).endswith("ohho_gateway.launch.py"))
     assert ("gateway", "true") in [tuple(pair) for pair in gateway.launch_arguments]
     assert ("start_rosbridge", "true") in [tuple(pair) for pair in gateway.launch_arguments]

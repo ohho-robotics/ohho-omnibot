@@ -5,11 +5,13 @@ import sys
 import os
 
 import numpy as np
+import pytest
 
 # Add the package to the path so we can import without ROS
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from ros2_bev_stitcher.bev_ipm import (
+    camera_angles_from_quaternion,
     camera_rotation,
     compute_ipm_homography,
     rotation_from_euler,
@@ -95,6 +97,76 @@ class TestCameraRotation:
         R_down = camera_rotation(yaw=0.0, pitch=0.5, roll=0.0)
         # Optical axis Z component should become more negative with pitch
         assert R_down[2, 2] < R_level[2, 2]
+
+
+    def test_positive_roll_tips_right_side_down(self):
+        """Roll turns the image axes about a fixed optical axis."""
+        R = camera_rotation(yaw=0.0, pitch=0.0, roll=math.pi / 2)
+        assert np.allclose(R[2], [1.0, 0.0, 0.0], atol=1e-9)
+        assert np.allclose(R[0], [0.0, 0.0, -1.0], atol=1e-9)
+
+
+def _quat_mul(a, b):
+    ax, ay, az, aw = a
+    bx, by, bz, bw = b
+    return (
+        aw * bx + ax * bw + ay * bz - az * by,
+        aw * by - ax * bz + ay * bw + az * bx,
+        aw * bz + ax * by - ay * bx + az * bw,
+        aw * bw - ax * bx - ay * by - az * bz,
+    )
+
+
+def _optical_quat(yaw, pitch, twist=0.0):
+    """URDF-style mount: base → camera_link (yaw, pitch, twist) → optical."""
+    qz = (0.0, 0.0, math.sin(yaw / 2), math.cos(yaw / 2))
+    qy = (0.0, math.sin(pitch / 2), 0.0, math.cos(pitch / 2))
+    qx = (math.sin(twist / 2), 0.0, 0.0, math.cos(twist / 2))
+    link_to_optical = (-0.5, 0.5, -0.5, 0.5)  # rpy = (-pi/2, 0, -pi/2), REP 103
+    return _quat_mul(_quat_mul(_quat_mul(qz, qy), qx), link_to_optical)
+
+
+class TestCameraAnglesFromQuaternion:
+    """TF optical-frame quaternion → camera_rotation angles."""
+
+    def test_level_forward_camera_is_zero(self):
+        angles = camera_angles_from_quaternion(-0.5, 0.5, -0.5, 0.5)
+        assert np.allclose(angles, (0.0, 0.0, 0.0), atol=1e-9)
+
+    def test_recovers_mount_angles(self):
+        for yaw in (0.0, math.pi / 2, 3.0, -math.pi / 2, -2.5):
+            for pitch in (-0.4, 0.0, 0.35, 1.2):
+                for twist in (0.0, 0.2, -0.3, 3.0):
+                    q = _optical_quat(yaw, pitch, twist)
+                    angles = camera_angles_from_quaternion(*q)
+                    assert np.allclose(angles, (yaw, pitch, twist), atol=1e-7)
+
+    def test_rotation_matches_quaternion(self):
+        """camera_rotation(angles) must equal the inverse of the TF rotation."""
+        rng = np.random.default_rng(0)
+        for q in rng.normal(size=(200, 4)):
+            x, y, z, w = q / np.linalg.norm(q)
+            v = np.array([x, y, z])
+            skew = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
+            optical_to_base = (
+                (w * w - v @ v) * np.eye(3) + 2 * np.outer(v, v) + 2 * w * skew
+            )
+            # Unnormalised and negated quaternions describe the same rotation
+            for scale in (1.0, -1.0, 2.5):
+                angles = camera_angles_from_quaternion(*(scale * q))
+                assert np.allclose(
+                    camera_rotation(*angles), optical_to_base.T, atol=1e-7
+                )
+
+    def test_straight_down(self):
+        q = _optical_quat(0.7, math.pi / 2)
+        angles = camera_angles_from_quaternion(*q)
+        assert np.allclose(angles, (0.7, math.pi / 2, 0.0), atol=1e-6)
+
+    def test_invalid_quaternion_rejected(self):
+        for q in ((0.0, 0.0, 0.0, 0.0), (float("nan"), 0.0, 0.0, 1.0)):
+            with pytest.raises(ValueError):
+                camera_angles_from_quaternion(*q)
 
 
 class TestLegacyRotation:
