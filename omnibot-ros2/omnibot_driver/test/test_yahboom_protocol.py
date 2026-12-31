@@ -306,3 +306,96 @@ class TestEmergencyStop:
         node.joy_callback(joy(0.0))
         node.joy_callback(joy(-1.0))
         assert node.current_twist.linear.y != 0.0
+
+
+# ── Immediate stop ────────────────────────────────────────────────────────────
+# A zero Twist goes to the board from the callback, not from the 50 ms timer.
+
+
+def drive(x=0.0, y=0.0, wz=0.0):
+    msg = Twist()
+    msg.linear.x, msg.linear.y, msg.angular.z = x, y, wz
+    return msg
+
+
+def motion_packets(mock_serial):
+    """(vx, vy, wz) of every motion packet written, in order."""
+    packets = [bytes(call[0][0]) for call in mock_serial.write.call_args_list]
+    return [struct.unpack_from("<hhh", p, 5) for p in packets if p[3] == 0x12]
+
+
+class TestImmediateStop:
+    @pytest.fixture()
+    def moving(self, node, mock_serial):
+        """Node whose last packet to the board was 0.1 m/s."""
+        node.cmd_vel_callback(drive(x=0.1))
+        node.send_motion_command()
+        assert motion_packets(mock_serial)[-1] == (100, 0, 0)
+        mock_serial.write.reset_mock()
+        return node
+
+    def test_zero_is_sent_from_the_callback(self, moving, mock_serial):
+        moving.cmd_vel_callback(Twist())
+
+        assert mock_serial.write.call_count == 1
+        written = mock_serial.write.call_args[0][0]
+        body = [0xFF, 0xFC, 10, 0x12, 1, 0, 0, 0, 0, 0, 0]
+        assert written == bytearray(body + [(sum(body) + 5) & 0xFF])
+
+    @pytest.mark.parametrize("axis", ["x", "y", "wz"])
+    def test_stops_motion_on_any_axis(self, node, mock_serial, axis):
+        node.cmd_vel_callback(drive(**{axis: 0.1}))
+        node.send_motion_command()
+        mock_serial.write.reset_mock()
+
+        node.cmd_vel_callback(Twist())
+        assert motion_packets(mock_serial) == [(0, 0, 0)]
+
+    @pytest.mark.parametrize("axis", ["x", "y", "wz"])
+    def test_nonzero_still_waits_for_the_timer(self, moving, mock_serial, axis):
+        moving.cmd_vel_callback(drive(**{axis: 0.05}))
+        assert mock_serial.write.call_count == 0
+
+        moving.send_motion_command()
+        expected = tuple(50 if name == axis else 0 for name in ("x", "y", "wz"))
+        assert motion_packets(mock_serial) == [expected]
+
+    def test_timer_keeps_sending_the_zero(self, moving, mock_serial):
+        moving.cmd_vel_callback(Twist())
+        moving.update_callback()
+        moving.update_callback()
+        assert motion_packets(mock_serial) == [(0, 0, 0)] * 3
+
+    def test_a_stream_of_zeros_does_not_flood_the_bus(self, moving, mock_serial):
+        for _ in range(50):
+            moving.cmd_vel_callback(Twist())
+        assert mock_serial.write.call_count == 1
+
+    def test_unsent_command_is_cancelled_by_a_zero(self, node, mock_serial):
+        mock_serial.write.reset_mock()
+        node.cmd_vel_callback(drive(x=0.1))
+        node.cmd_vel_callback(Twist())
+        assert mock_serial.write.call_count == 0  # the board never moved
+
+        node.send_motion_command()
+        assert motion_packets(mock_serial) == [(0, 0, 0)]
+
+    def test_zero_is_sent_during_an_emergency_stop(self, moving, mock_serial):
+        moving._emergency_stop_callback(Bool(data=True))
+        moving.cmd_vel_callback(Twist())
+        assert motion_packets(mock_serial) == [(0, 0, 0)]
+        assert moving._emergency_stop is True
+
+        # The latch still refuses motion.
+        moving.cmd_vel_callback(drive(x=0.1))
+        moving.send_motion_command()
+        assert motion_packets(mock_serial) == [(0, 0, 0)] * 2
+        assert moving.current_twist == Twist()
+
+    def test_failed_write_does_not_raise(self, moving, mock_serial):
+        mock_serial.write.side_effect = OSError("unplugged")
+        moving.cmd_vel_callback(Twist())
+        assert moving.serial_port is None  # the timer reconnects and sends zeros
+        assert moving.current_twist == Twist()
+
+        moving.cmd_vel_callback(Twist())  # no port: still no exception
