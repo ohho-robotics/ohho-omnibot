@@ -25,6 +25,7 @@ from omnibot_lerobot.vla_gazebo_eval import (  # noqa: E402
     make_eval_document,
     make_trial_row,
     percentile_policy,
+    pick_place_api,
     render_markdown,
     seeds_from_start,
     validate_eval_log,
@@ -588,6 +589,28 @@ def test_cube_passing_through_the_bin_is_not_a_success(tmp_path, monkeypatch):
     assert row["outcome"] == "timeout"
     # Gazebo seconds, although no wall time passed.
     assert 45.0 <= row["duration_s"] < 47.0
+
+
+def test_a_crashed_position_reader_is_tried_again():
+    text = (
+        'pose { name: "pick_cube" position { x: 1 y: 2 z: 3 } }\n'
+        'pose { name: "place_bin" position { x: 4 y: 5 z: 6 } }\n'
+    )
+    api = pick_place_api()
+    text = text.replace("pick_cube", api.CUBE_NAME).replace("place_bin", api.BIN_NAME)
+    node = VlaGazeboEval.__new__(VlaGazeboEval)
+    node._world = "apartment"
+    crashes = [RuntimeError("exit -11"), RuntimeError("exit -11")]
+
+    def read(_argv, timeout):
+        if crashes:
+            raise crashes.pop()
+        return text
+
+    node._run_command = read
+    assert node._read_poses() == ((1.0, 2.0, 3.0), (4.0, 5.0, 6.0), "")
+    crashes.extend(RuntimeError("exit -11") for _ in range(3))
+    assert node._read_poses() == (None, None, "pose read failed: exit -11")
 
 
 def test_low_layout_homes_the_arm_and_reports_a_failure(tmp_path, monkeypatch):
