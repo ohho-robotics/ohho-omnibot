@@ -1353,13 +1353,17 @@ class VlaGazeboEval(Node):
         return ""
 
     def _read_poses(self) -> tuple[tuple[float, float, float] | None, tuple[float, float, float] | None, str]:
-        try:
-            api = pick_place_api()
-            text = self._run_command(list(api.pose_topic_argv(self._world)), timeout=8)
-            poses = api.parse_pose_text(text or "")
-            return poses.get(api.CUBE_NAME), poses.get(api.BIN_NAME), ""
-        except Exception as exc:
-            return None, None, f"pose read failed: {exc}"
+        error = ""
+        # Gazebo's topic reader crashes now and then. Another try usually works.
+        for _ in range(3):
+            try:
+                api = pick_place_api()
+                text = self._run_command(list(api.pose_topic_argv(self._world)), timeout=8)
+                poses = api.parse_pose_text(text or "")
+                return poses.get(api.CUBE_NAME), poses.get(api.BIN_NAME), ""
+            except Exception as exc:
+                error = f"pose read failed: {exc}"
+        return None, None, error
 
     def _run_command(self, argv: list[str], timeout: float) -> str:
         completed = subprocess.run(
