@@ -19,7 +19,7 @@ In this repository, the primary unified launch file representing the complete fl
 3. **Autonomous Navigation**: Launches the full Nav2 stack (`autonomous_navigation.launch.py` via `nav2_params.yaml`), allowing waypoint and costmap-driven navigation.
 4. **VLA Policy Inference**: Mounts OpenVLA 7B (`vla_node` from `omnibot_vla`) or visuomotor policies like SmolVLA (`policy_inference.launch.py` from `omnibot_lerobot`).
 5. **Perception Fusing**: Starts the Bird's-Eye View stitcher (`bev_stitcher_node`), warping 4 base cameras into a unified top-down view.
-6. **Mission & Remote Connectivity**: Starts `mission_planner`, ROSBridge WebSocket on port 9090 (`rosbridge_websocket`), and Foxglove bridge on port 8765 (`foxglove_bridge`). Both listen on `127.0.0.1`; other machines connect through [`ohho-gateway`](../ohho-gateway/README.md) at `wss://<robot-ip>:8443/rosbridge` and `/foxglove`. `gateway:=false` opens them to the network with no authentication.
+6. **Mission & Remote Connectivity**: Starts `mission_planner`, ROSBridge WebSocket on port 9090 (`rosbridge_websocket`) with its `rosapi` query node, and Foxglove bridge on port 8765 (`foxglove_bridge`). Both listen on `127.0.0.1`; other machines connect through [`ohho-gateway`](../ohho-gateway/README.md) at `wss://<robot-ip>:8443/rosbridge` and `/foxglove`. `gateway:=false` opens them to the network with no authentication.
 
 ### Physical Bringup Launch
 
@@ -127,6 +127,7 @@ Both machines communicate over a shared ROS 2 domain (`ROS_DOMAIN_ID=30`) using 
 | `arm_cmd_mux` | `omnibot_rl/arm_cmd_mux.py` | **Raspberry Pi 5** | Very Light CPU | Critical safety gate directly ahead of arm driver |
 | `mission_planner` | `omnibot_hybrid/mission_planner.py` | **Raspberry Pi 5** | Light CPU | Coordinates Nav2 goals and VLA prompts on the local bus |
 | `rosbridge_websocket` | `rosbridge_server/rosbridge_websocket` | **Raspberry Pi 5** | Light CPU, Network | Websocket server on `127.0.0.1:9090`; clients connect through `ohho-gateway` |
+| `rosapi` | `rosapi/rosapi_node` | **Raspberry Pi 5** | Light CPU | Answers `/rosapi/*` node, topic and parameter queries from rosbridge clients |
 | `foxglove_bridge` | `foxglove_bridge/foxglove_bridge` | **Raspberry Pi 5** | Light CPU, Network | Websocket bridge on `127.0.0.1:8765` for telemetry, published by `ohho-gateway` |
 | `vla_node` | `omnibot_vla/vla_node.py` | **GPU Workstation** | Heavy GPU ($\ge$16 GB VRAM) | OpenVLA 7B foundation model requiring desktop NVIDIA CUDA compute |
 | `policy_node` | `omnibot_lerobot/policy_node.py` | **GPU Workstation** | Heavy GPU ($\ge$8 GB VRAM) | SmolVLA 9-DOF unified policy inference at 10 Hz |

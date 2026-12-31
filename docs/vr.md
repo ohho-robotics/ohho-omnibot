@@ -75,6 +75,8 @@ Publishing `/cmd_vel/teleop` moves the simulated base only in teleop. Publishing
 | 9090 | `rosbridge_websocket` | `rosbridge_address`. `sim.launch.py` and `sim_teleop.launch.py` default to `127.0.0.1`. `sim_vr.launch.py` defaults to `0.0.0.0` for the GPU container; the compose file publishes that port on `127.0.0.1` only. |
 | 8080 | `web_video_server` | the same address |
 
+The `rosapi` node starts with rosbridge and opens no port of its own. See [reference.md](reference.md) for what its parameter services allow.
+
 MJPEG for the Quest view:
 
 ```text

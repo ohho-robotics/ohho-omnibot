@@ -555,6 +555,8 @@ def plan(
                     ],
                 )
             )
+            # Answers /rosapi/* (node and topic lists, time) for rosbridge clients.
+            actions.append(_node("rosapi", "rosapi_node", "rosapi"))
         if use_web_video:
             actions.append(
                 _node(

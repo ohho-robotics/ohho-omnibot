@@ -90,6 +90,15 @@ def generate_launch_description():
         parameters=[{"port": _PORTS.ROSBRIDGE, "address": rosbridge_address}],
     )
 
+    # Answers /rosapi/* (node and topic lists, time) for rosbridge clients.
+    rosapi = Node(
+        package="rosapi",
+        executable="rosapi_node",
+        name="rosapi",
+        output="screen",
+        condition=IfCondition(use_rosbridge),
+    )
+
     return LaunchDescription(
         [
             DeclareLaunchArgument(
@@ -111,5 +120,6 @@ def generate_launch_description():
             arm_driver,
             descriptor,
             rosbridge,
+            rosapi,
         ]
     )

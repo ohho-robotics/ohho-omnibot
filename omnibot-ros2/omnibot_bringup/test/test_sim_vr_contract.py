@@ -49,6 +49,7 @@ REQUIRED_NODES = (
     "ros_gz_bridge",
     "robot_state_publisher",
     "rosbridge_websocket",
+    "rosapi",
     "web_video_server",
 )
 

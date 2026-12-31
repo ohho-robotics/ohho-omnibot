@@ -388,6 +388,15 @@ def _launch_sim(context, *args, **kwargs):
                 parameters=[{"port": _PORTS.ROSBRIDGE, "address": address}],
             )
         )
+        # Answers /rosapi/* (node and topic lists, time) for rosbridge clients.
+        actions.append(
+            Node(
+                package="rosapi",
+                executable="rosapi_node",
+                name="rosapi",
+                output="screen",
+            )
+        )
     # Default off. The apartment SDF is not modified.
     if _enabled(LaunchConfiguration("pick_place").perform(context)):
         spawn_api = _spawn_module()
