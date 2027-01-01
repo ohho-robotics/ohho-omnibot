@@ -1,22 +1,25 @@
 # rl_engine
 
-Isaac Lab reinforcement-learning training infrastructure for OmniBot's
-sim-to-real RL policies, plus ONNX export for on-robot inference. Two policies
-are trained here:
+Reinforcement learning for OmniBot, with ONNX export for the robot:
 
-- **nav** — base navigation (27-D obs → 3-D action: velocity deltas Δvx, Δvy, Δω)
-- **arm** — arm precision control (30-D obs → 6-D action: joint position deltas)
+- **nav**: base navigation in Isaac Lab (27 values in, 3 velocity deltas out)
+- **arm pick**: `mujoco_arm`, trained in MuJoCo on the CPU (50 values in, 6 joint
+  steps out). See [the arm pick](#the-arm-pick)
+
+The older Isaac Lab arm scripts (`train_arm.py`, `omnibot_arm_env.py`) were never
+run to a result. `rl_arm_node` does not accept their 30-value policies.
 
 The exported `.onnx` files are loaded by the ROS nodes in
 `robot_ws/src/omnibot_rl/` (`rl_nav_node`, `rl_arm_node`).
 
-> Requires Isaac Sim + Isaac Lab on a GPU PC. This is **not** part of the
+> The Isaac Lab parts need Isaac Sim and Isaac Lab on a GPU PC. This is **not** part of the
 > `colcon` workspace build — run it standalone.
 
 ## Layout
 
 ```
 rl_engine/
+├── mujoco_arm/             # the arm pick: scene, reward, PPO, training
 ├── scripts/
 │   ├── train_nav.py        # PPO training for the base nav policy
 │   └── train_arm.py        # PPO training for the arm policy
@@ -29,6 +32,29 @@ rl_engine/
 │                           # domain_randomization.yaml, wandb_sweep_{nav,arm}.yaml
 └── requirements.txt        # isaaclab>=1.1.0, torch>=2.1, onnxruntime-gpu>=1.16
 ```
+
+## The arm pick
+
+PPO learns to put a 4 cm cube in a bin from a reward alone: no demonstrations
+and no planned path. It runs on a normal CPU, no GPU or Isaac needed.
+
+```bash
+pip install mujoco torch onnx onnxruntime numpy
+export PYTHONPATH=omnibot-ai-engines:omnibot-ai-ros2/omnibot_rl
+python -m rl_engine.mujoco_arm.train --out runs/arm_ppo --updates 900
+python -m rl_engine.mujoco_arm.train --out runs/arm_ppo --check 1000
+```
+
+Training goes on from `resume.pt` when it is started again. `policy.onnx` is the
+file for `rl_arm_node`. Score it in Gazebo with `model_type:=rl_arm`, see
+[docs/vla-gazebo-eval.md](../../docs/vla-gazebo-eval.md#the-50-test-tries).
+
+- `scene.py` copies the low pick scene of Gazebo. `env.py` copies the arm's
+  trajectory controller as well. Without that, a policy that picked 98% here
+  picked nothing in Gazebo.
+- The policy sees joint positions, the cube pose and the bin position. It sees
+  no camera, so something else has to find the cube.
+- Arm speed, delay, finger grip, cube weight and size vary between copies.
 
 ## Setup
 
@@ -62,9 +88,6 @@ python rl_engine/export/export_policy.py \
 # 3. Copy the .onnx to the robot and launch RL inference
 #    ros2 launch omnibot_hybrid hybrid_robot.launch.py use_rl:=true
 ```
-
-Arm policy: `train_arm.py` (defaults `--num_envs 256 --max_iterations 3000`)
-then `export_policy.py --type arm`.
 
 Common flags — train: `--num_envs`, `--max_iterations`, `--log_dir`, `--resume`,
 `--seed`. Export: `--checkpoint`, `--output`, `--type {nav,arm}`, `--both`

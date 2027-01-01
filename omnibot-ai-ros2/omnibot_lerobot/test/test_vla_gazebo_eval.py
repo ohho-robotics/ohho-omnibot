@@ -654,3 +654,56 @@ def test_serve_key_comes_from_the_environment_only():
     launch = (_PKG_DIR / "launch" / "vla_gazebo_eval.launch.py").read_text(encoding="utf-8")
     assert '"serve_api_key": os.environ.get("OHHO_SERVE_API_KEY", "")' in launch
     assert 'DeclareLaunchArgument("serve_api_key"' not in launch
+
+
+def test_rl_arm_runs_through_its_own_mux_mode(tmp_path, monkeypatch):
+    node = _eval_node(tmp_path, monkeypatch)
+    node._model_type = node._arm_source = "rl_arm"
+    waited = node._wait_runtime
+
+    def runtime():
+        found = waited()
+        found.update(model_type="rl_arm", max_joint_delta_rad=0.05)
+        return found
+
+    node._wait_runtime = runtime
+    assert node.run_eval() == 0
+    log = _log(tmp_path)
+    assert log["run_status"] == "ran" and log["guard_active"] is True
+    assert log["camera_frames_seen"] is False
+    assert "exact cube and bin poses by the simulator" in log["notes"]
+    modes = [value for topic, value in node._published if topic == "/arm/cmd_mode"]
+    assert "rl_arm" in modes
+
+
+def test_a_camera_policy_without_a_camera_list_still_needs_every_camera():
+    node = VlaGazeboEval.__new__(VlaGazeboEval)
+    assert len(node._required_keys({"image_keys": []})) > 0
+    node._arm_source = "rl_arm"
+    assert node._required_keys({"image_keys": []}) == []
+
+
+def test_simulated_poses_are_turned_into_the_robot_frame():
+    import math
+
+    pytest.importorskip("rclpy")
+    from omnibot_lerobot.sim_pick_poses import in_robot_frame
+
+    # The robot of the low scene looks along -y.
+    x, y, z, yaw = in_robot_frame(
+        (0.20, 1.6575, 0.001, -math.pi / 2), (0.05, 1.30, 0.19, 0.0)
+    )
+    assert (x, y, z) == pytest.approx((0.3575, -0.15, 0.116))
+    assert yaw == pytest.approx(math.pi / 2)
+
+
+def test_a_scene_without_a_moving_arm_is_not_scored():
+    node = VlaGazeboEval.__new__(VlaGazeboEval)
+    node._arm_source, node._clock_seen, node._measured = "rl_arm", True, None
+    node._lock, node._images = threading.Lock(), {}
+    node._ready_timeout_s = 0.0
+    node._read_poses = lambda: ((0, 0, 0), (0, 0, 0), "")
+    node._wait_until = lambda _timeout, ready: bool(ready())
+    assert "arm joint positions" in node._wait_scene({"image_keys": []})
+    node._measured = [0.0] * 6
+    assert node._wait_scene({"image_keys": []}) is None

@@ -39,7 +39,7 @@ jobs:
             -e ohho-gateway \
             ohho-os==1.1.2 \
             pytest numpy pyarrow click pyyaml ruff coverage opencv-python-headless pandas "aiortc<1.18" \
-            xacro trimesh fast-simplification
+            xacro trimesh fast-simplification mujoco
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
       - name: Ruff
         run: ruff check .
@@ -48,7 +48,7 @@ jobs:
           pytest mecanum-kinematics/tests yahboom-python-driver/tests ros2-bev-stitcher/tests ohho-webrtc/tests ohho-gateway/tests omnibot-ros2/omnibot_arm/test omnibot-ai-ros2/omnibot_lerobot/test omnibot-ros2/omnibot_bringup/test/test_unbuilt_launch.py omnibot-ros2/omnibot_bringup/test/test_teleop_default.py omnibot-ros2/omnibot_bringup/test/test_teleop_safety.py omnibot-ros2/omnibot_bringup/test/test_stop_latch.py omnibot-ros2/omnibot_bringup/test/test_separate_control.py omnibot-ros2/omnibot_bringup/test/test_sim_vr_profile.py omnibot-ros2/omnibot_bringup/test/test_robot_vr_profile.py omnibot-ros2/omnibot_bringup/test/test_pick_place_spawn.py omnibot-ros2/omnibot_bringup/test/test_descriptor.py omnibot-ros2/omnibot_bringup/test/test_sim_cameras.py omnibot-ros2/omnibot_bringup/test/test_sim_vr_launch.py omnibot-ros2/omnibot_bringup/test/test_docker_sim.py omnibot-ros2/omnibot_bringup/test/test_dds_profile.py omnibot-ros2/omnibot_bringup/test/test_frame_launch_docs.py omnibot-ros2/omnibot_bringup/test/test_bridge_exposure.py omnibot-ros2/omnibot_bringup/test/test_rosapi_launch.py omnibot-ros2/omnibot_autonomy/test omnibot-ros2/omnibot_navigation/test omnibot-ros2/omnibot_description/test omnibot-ros2/omnibot_moveit_config/test/test_moveit_config_files.py infra/observability/tests scripts/test_architecture_launch_table.py scripts/tests omnibot-ros2/omnibot_hybrid/tests/test_vr_session_record.py tests/vr_contract tests/test_ports_registry.py -q
           python -m unittest discover -s omnibot-ai-engines/learning_engine/tests -t omnibot-ai-engines
           python -m unittest discover -s omnibot-ai-engines/agent_engine/tests -t omnibot-ai-engines
-          PYTHONPATH=omnibot-ai-engines pytest omnibot-ai-engines/data_engine/tests omnibot-ai-engines/lerobot_engine/tests -q
+          PYTHONPATH=omnibot-ai-engines pytest omnibot-ai-engines/data_engine/tests omnibot-ai-engines/lerobot_engine/tests omnibot-ai-engines/rl_engine/tests omnibot-ai-ros2/omnibot_rl/test -q
       - name: CPU line coverage
         run: python scripts/run_cpu_coverage.py
       # Quota exhaustion must not fail a run; short retention keeps storage down.
