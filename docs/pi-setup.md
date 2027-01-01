@@ -73,7 +73,7 @@ The tablet and the Pi must be on the same Wi-Fi.
 1. Get the Pi's address with `hostname -I`.
 2. On the tablet open `https://<pi-address>:8443/` and accept the certificate warning. An "unauthorized" page is expected.
 3. **Console:** open [OhhO View](https://console.ohho-robotics.com/intelligence/view) and sign in. If the OmniBot is not on your account yet, add it first with **Add Robot** on the [Connect page](https://console.ohho-robotics.com/foundation/connect). In View press **Connect**, choose **Wi-Fi**, and enter `wss://<pi-address>:8443/rosbridge` and the pairing code. Leave the SPKI pin empty, or the browser shows no camera feeds, and tick the certificate box.
-   **Android app:** open settings (the gear), enter the address, port `8443`, the pairing code, and the SPKI pin that the launch prints as `ohho-gateway TLS SPKI pin: sha256/...`. Tap **SAVE CONFIG**. The app connects by itself.
+   **Android app:** you need version 2.0 or newer. Tap **Pair** (or **More**, then **Settings**). Enter the address, port `8443`, the pairing code, and the certificate pin that the launch prints as `ohho-gateway TLS SPKI pin: sha256/...`. If you can copy the launch's lines to the tablet, **Paste from the robot** fills them in. Tap **Save and connect**.
 4. The robot starts stopped. Release the stop (in the app, hold the stop button), tap **Tablet**, then drive slowly.
 
 **Check the direction first.** With the wheels off the ground, push the stick straight forward. All four wheels must turn the same way, forward. If two turn forward and two backward, the robot would go sideways: do not put it on the floor. The Xbox controller sends "forward" on a different axis than the tablet and Nav2, and which one is right for this base has not been checked since the code moved here.
@@ -88,11 +88,11 @@ One tap changes the mode. Nothing is restarted.
 |---|---|---|---|
 | **Tablet** | `teleop` | The stick on the tablet | |
 | **Xbox** | `xbox` | The controller paired with the Pi | A paired controller |
-| **Navigation** (**NAV** in the app) | `nav2` | Nav2 | Nav2 running, a map, and a place to go: see [Navigate](#8-navigate) |
+| **Navigation** (**Navigate** in the app) | `nav2` | Nav2 | Nav2 running, a map, and a place to go: see [Navigate](#8-navigate) |
 | **AI** | `vla` | A trained model | A model running and a task. The Pi launch does not start one |
 
 - **Console:** the buttons are in the small bar at the top centre of the page, under the robot's name. The bar appears only while a robot is connected, and on every console page except **Connect**. Use the site's menu to change page, because reloading or typing an address can drop the connection.
-- **Android app:** they are on the **CTRL** tab, in a row under the stop button.
+- **Android app:** they are on the **Drive** screen. The app does not change the mode by itself: if it says "Choose Tablet to drive from here", tap **Tablet**.
 - **Terminal:** `ros2 topic pub --once /control_mode std_msgs/msg/String "data: 'xbox'"`
 
 The highlighted button is the mode the robot reports. Everything else is ignored, so a controller that is switched on, or runs flat, cannot block the tablet or Nav2. The robot starts in Navigation mode with nothing to do.
@@ -143,7 +143,7 @@ front, rear, left, right --> bev_stitcher_node --> BEV -+--> web_video_server --
 - A note about WebRTC beside a feed is normal. The Pi does not serve WebRTC, so the page uses MJPEG.
 - **Depth** travels with the driving commands instead of as video, and is large. Turn it off when you are not looking at it.
 
-**The Android app does not show the cameras yet.** Its DASH screen stays on "CAMERA OFFLINE". It asks port 8080, which the robot keeps closed to the network. Do not open that port with `gateway:=false`: that lets anyone on the Wi-Fi drive the robot. Use the browser.
+**Android app (2.0 or newer):** open **View**, then **Cameras**. Pick one camera, or **All** to see them together, which uses more Wi-Fi. The **Drive** screen also shows a camera. The pictures come through the same secure port 8443. Older versions show "CAMERA OFFLINE" because they ask port 8080, which the robot keeps closed to the network. Do not open that port with `gateway:=false`: that lets anyone on the Wi-Fi drive the robot. Update the app instead.
 
 If a feed stays empty, check the camera on the Pi with `ros2 topic hz /camera/front/image_raw` (or `/camera/base/bev/image_raw`), and its device path in [step 2](#2-check-the-devices).
 
@@ -172,9 +172,11 @@ The middle values should be about 3. If they are about 1.2, the camera is tilted
 6. Type a name and press **Save map** before you stop. Saved maps are on the [Maps page](https://console.ohho-robotics.com/maps).
 7. Press **Stop** beside **2D mapping**. Starting again begins a new, empty map.
 
-Mapping runs on the robot, so it continues if you close the page.
+**In the Android app:** open **View**, then **Map**, and press **Start** under **2D mapping**. Go to **Drive** to drive, and back to **View** to see the map. The app cannot save a map, so save it in the console before you press **Stop**.
 
-- *already on*, with a grey button: the launch started mapping itself. Use `slam:=false` to control it from the tablet.
+Mapping runs on the robot, so it continues if you close the page or the app.
+
+- *already on* with a grey button, or *always on* in the app: the launch started mapping itself. Use `slam:=false` to control it from the tablet.
 - *needs /scan*: the depth camera is not running.
 - *No program control from this robot*: the Pi runs older software, or was launched with `programs:=false`.
 - If a program fails, its output is in `~/.ros/ohho_programs/slam_2d.log` on the Pi.
@@ -185,14 +187,14 @@ The base reports the speed it was *told* to go, not measured wheel turns, so whe
 
 ### What each screen shows live
 
-| | Console, OhhO View | Android app |
+| | Console, OhhO View | Android app 2.0 |
 |---|---|---|
-| 2-D map | **Map** tab, with the robot and the scan | **MAP** tab, **2D SLAM**. It starts very small in the top left corner: pinch to zoom. The robot is not drawn on it |
-| What the depth camera sees in 3-D | **3D cloud** tab, twice a second | **MAP** tab, **3D CLOUD** |
-| Cameras and bird's-eye view | **Cameras** tab | Not yet |
-| Start and stop mapping | **Robot programs** | Not yet. Start it in the console or on the Pi; the app then shows the map |
+| 2-D map | **Map** tab, with the robot and the scan | **View**, **Map**, with the robot and its trail. The scan is not drawn |
+| What the depth camera sees in 3-D | **3D cloud** tab, twice a second | **View**, **3D cloud** |
+| Cameras and bird's-eye view | **Cameras** tab | **View**, **Cameras** |
+| Start and stop mapping | **Robot programs** | **Start** and **Stop** next to the map |
 
-The app asks for the full 3-D cloud all the time it is connected, which may slow a weak Wi-Fi link. If it does, use the browser.
+The app receives the 3-D cloud only while **3D cloud** is open.
 
 **3D mapping** in the same list runs RTAB-Map, which is heavy on a Pi and needs the Astra's colour and depth images. No console or app screen shows its finished 3-D map; the 3-D views above show only what the camera sees now.
 
