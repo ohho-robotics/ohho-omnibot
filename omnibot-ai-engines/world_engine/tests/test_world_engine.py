@@ -83,7 +83,7 @@ def test_robot_gets_the_same_risk_as_training(tmp_path):
     train.see(eyes, tries, "cpu")
     scale = train.make_scale(tries, "cpu")
     inputs = train.inputs_of(scale, tries)
-    models = [train.fit(inputs, [False, True] * 2, seed=s, epochs=1, device="cpu") for s in (0, 1)]
+    models = [train.fit(inputs, [False, True] * 2, seed=s, epochs=1, judge_epochs=1, device="cpu") for s in (0, 1)]
     expected = train.risks(models, inputs[:1])[0]
     path = str(tmp_path / "warning.onnx")
     export(Warner(eyes, scale, models), path, limit=float(expected[3]), trained_on="test")

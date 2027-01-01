@@ -73,42 +73,50 @@ def inputs_of(scale: Scale, tries: list[dict]) -> list[torch.Tensor]:
     return [scale(one["seen"], one["joints"], one["command"]) for one in tries]
 
 
-def losses(model: WorldModel, inputs, lengths, failed):
-    future, logit, _ = model(inputs)
-    steps = torch.arange(inputs.shape[1], device=inputs.device)
-    alive = steps[None] < lengths[:, None]
-    ahead = 0.0
-    for k in range(AHEAD):
-        if inputs.shape[1] <= k + 1:
-            break
-        gap = F.smooth_l1_loss(future[:, : -(k + 1), k], inputs[:, k + 1 :], reduction="none")
-        ahead = ahead + gap.mean(-1)[alive[:, k + 1 :]].mean() / AHEAD
-    # Every try counts the same, however long it ran.
+def future_loss(future, inputs, alive):
+    """Error of the predicted next samples, over every step ahead."""
+    total = 0.0
+    for k in range(min(AHEAD, inputs.shape[1] - 1)):
+        gap = F.mse_loss(future[:, : -(k + 1), k], inputs[:, k + 1 :], reduction="none")
+        total = total + gap.mean(-1)[alive[:, k + 1 :]].mean() / AHEAD
+    return total
+
+
+def risk_loss(logit, failed, alive):
+    """Every try counts the same, however long it ran."""
     each = F.binary_cross_entropy_with_logits(
         logit, failed[:, None].expand_as(logit), reduction="none"
     )
-    risk = ((each * alive).sum(1) / lengths).mean()
-    return ahead, risk
+    return ((each * alive).sum(1) / alive.sum(1)).mean()
 
 
-def fit(inputs, failed, *, seed: int, epochs: int, device: str) -> WorldModel:
+def fit(
+    inputs, failed, *, seed: int, epochs: int, judge_epochs: int, device: str
+) -> WorldModel:
+    """Learn to predict first. Then learn to judge, without changing the prediction."""
     torch.manual_seed(seed)
     model = WorldModel().to(device)
-    optimiser = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-2)
-    plan = torch.optim.lr_scheduler.CosineAnnealingLR(optimiser, epochs)
     labels = torch.tensor(failed, dtype=torch.float32, device=device)
-    for _ in range(epochs):
-        for batch in torch.randperm(len(inputs)).split(16):
-            chosen = [inputs[i] for i in batch]
-            lengths = torch.tensor([len(x) for x in chosen], device=device)
-            ahead, risk = losses(
-                model, pad_sequence(chosen, batch_first=True), lengths, labels[batch.to(device)]
-            )
-            optimiser.zero_grad()
-            (ahead + risk).backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-            optimiser.step()
-        plan.step()
+    for judging, rounds in ((False, epochs), (True, judge_epochs)):
+        learned = list((model.judge if judging else model).parameters())
+        optimiser = torch.optim.AdamW(learned, lr=1e-3, weight_decay=1e-2)
+        plan = torch.optim.lr_scheduler.CosineAnnealingLR(optimiser, rounds)
+        for _ in range(rounds):
+            for batch in torch.randperm(len(inputs)).split(16):
+                chosen = [inputs[i] for i in batch]
+                lengths = torch.tensor([len(x) for x in chosen], device=device)
+                padded = pad_sequence(chosen, batch_first=True)
+                alive = torch.arange(padded.shape[1], device=device)[None] < lengths[:, None]
+                future, logit, _ = model(padded)
+                if judging:
+                    loss = risk_loss(logit, labels[batch.to(device)], alive)
+                else:
+                    loss = future_loss(future, padded, alive)
+                optimiser.zero_grad()
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(learned, 1.0)
+                optimiser.step()
+            plan.step()
     return model.eval()
 
 
@@ -143,8 +151,9 @@ def worst_good(tries, risk) -> list[float]:
     return [float(r.max()) for one, r in zip(tries, risk) if one["success"]]
 
 
-def cross_check(tries, *, epochs: int, votes: int, device: str, folds: int = 5) -> dict:
+def cross_check(tries, *, votes: int, folds: int = 5, **how) -> dict:
     """Score each training try with models that never saw it."""
+    device = how["device"]
     order = np.random.default_rng(0).permutation(len(tries))
     out = [None] * len(tries)
     for fold in range(folds):
@@ -153,7 +162,7 @@ def cross_check(tries, *, epochs: int, votes: int, device: str, folds: int = 5) 
         scale = make_scale(kept, device)
         inputs = inputs_of(scale, kept)
         failed = [not one["success"] for one in kept]
-        models = [fit(inputs, failed, seed=s, epochs=epochs, device=device) for s in range(votes)]
+        models = [fit(inputs, failed, seed=s, **how) for s in range(votes)]
         for i in held:
             out[i] = risks(models, inputs_of(scale, [tries[i]]))[0]
     limit = measure.pick_limit(worst_good(tries, out))
@@ -165,12 +174,14 @@ def main() -> None:
     parser.add_argument("--train", nargs="+", type=Path, required=True)
     parser.add_argument("--limit", nargs="+", type=Path, default=[])
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--epochs", type=int, default=8)  # Longer memorised the training tries.
+    parser.add_argument("--epochs", type=int, default=60, help="rounds of prediction")
+    parser.add_argument("--judge-epochs", type=int, default=30, help="rounds of judging")
     parser.add_argument("--votes", type=int, default=5)
     parser.add_argument("--trained-on", default="simulation")
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = parser.parse_args()
 
+    how = {"epochs": args.epochs, "judge_epochs": args.judge_epochs, "device": args.device}
     eyes = Eyes().to(args.device)
     tries = [one for folder in args.train for one in load_run(folder)]
     see(eyes, tries, args.device)
@@ -178,9 +189,8 @@ def main() -> None:
         "tries": len(tries),
         "failed": sum(not one["success"] for one in tries),
         "epochs": args.epochs,
-        "cross_check": cross_check(
-            tries, epochs=args.epochs, votes=args.votes, device=args.device
-        ),
+        "judge_epochs": args.judge_epochs,
+        "cross_check": cross_check(tries, votes=args.votes, **how),
     }
     args.out.mkdir(parents=True, exist_ok=True)
     if args.limit:
@@ -191,10 +201,7 @@ def main() -> None:
         scale = make_scale(tries, args.device)
         inputs = inputs_of(scale, tries)
         failed = [not one["success"] for one in tries]
-        models = [
-            fit(inputs, failed, seed=s, epochs=args.epochs, device=args.device)
-            for s in range(args.votes)
-        ]
+        models = [fit(inputs, failed, seed=s, **how) for s in range(args.votes)]
         ahead = inputs_of(scale, held)
         risk = risks(models, ahead)
         limit = measure.pick_limit(worst_good(held, risk))

@@ -85,6 +85,9 @@ class WorldModel(nn.Module):
         self.future = nn.Sequential(
             nn.Linear(hidden, 2 * hidden), nn.ReLU(), nn.Linear(2 * hidden, AHEAD * INPUT)
         )
+        # Starts out as "nothing changes", so training can only add to that.
+        nn.init.zeros_(self.future[-1].weight)
+        nn.init.zeros_(self.future[-1].bias)
         self.judge = nn.Sequential(
             nn.Linear(hidden + INPUT, 32), nn.ReLU(), nn.Dropout(dropout), nn.Linear(32, 1)
         )
