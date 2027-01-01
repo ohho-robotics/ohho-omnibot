@@ -30,6 +30,9 @@ What this starts (in order):
   │  joy_node, xbox_drive    Xbox controller, used in mode "xbox"             │
   │  arm_cmd_mux             routes teleop/policy/rl_arm → arm driver         │
   │  mission_planner         parses /mission/command → Nav2 + VLA goals       │
+  ├─ OHHO VIEW ─────────────────────────────────────────────────────────────┤
+  │  program_supervisor      starts and stops mapping from the tablet         │
+  │  cloud_preview           small depth cloud → /ohho/view/points           │
   ├─ CONNECTIVITY ──────────────────────────────────────────────────────────┤
   │  ohho-gateway            wss://pi-ip:<gateway port> (token + TLS; default)         │
   │  foxglove / web_video / rosbridge bind 127.0.0.1 behind that gateway     │
@@ -230,6 +233,15 @@ def generate_launch_description():
             "ohho-gateway (TLS + bearer token) and bind those servers to "
             "127.0.0.1. gateway:=false exposes them on every network interface "
             "with no authentication and prints a warning."
+        ),
+    )
+
+    declare_programs = DeclareLaunchArgument(
+        "programs",
+        default_value="true",
+        description=(
+            "Let OhhO View start and stop the programs listed in "
+            "config/programs.yaml (mapping, cameras)."
         ),
     )
 
@@ -598,6 +610,30 @@ def generate_launch_description():
         output="screen",
     )
 
+    # ── 17. OhhO View ─────────────────────────────────────────────────────────
+    # Start and stop mapping from the tablet, and a small 3-D cloud to look at.
+    # Mapping started here (slam:=true) shows there as "already on".
+    program_supervisor = Node(
+        package="omnibot_bringup",
+        executable="program_supervisor.py",
+        name="ohho_program_supervisor",
+        output="screen",
+        condition=IfCondition(LaunchConfiguration("programs")),
+        parameters=[
+            {
+                "programs_yaml": os.path.join(pkg_bringup, "config", "programs.yaml"),
+                "sim": False,
+            }
+        ],
+    )
+    cloud_preview = Node(
+        package="omnibot_bringup",
+        executable="cloud_preview.py",
+        name="ohho_cloud_preview",
+        output="screen",
+        condition=IfCondition(LaunchConfiguration("depth_camera")),
+    )
+
     # ── OHH-196 ohho-gateway (default). Opt out: gateway:=false (insecure). ──
     # Delayed like the previous connectivity nodes so DDS can settle first.
     # The snippet binds rosbridge, foxglove, and web_video_server to 127.0.0.1
@@ -637,6 +673,7 @@ def generate_launch_description():
             declare_web_video,
             declare_rosbridge,
             declare_gateway,
+            declare_programs,
             declare_xbox,
             declare_base_port,
             declare_arm_port,
@@ -676,6 +713,9 @@ def generate_launch_description():
             xbox_drive,
             arm_cmd_mux,
             mission_planner,
+            # OhhO View
+            program_supervisor,
+            cloud_preview,
             # Connectivity (delayed to let DDS settle). OHH-196 gateway.
             ohho_gateway,
         ]

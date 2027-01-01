@@ -67,6 +67,13 @@ def test_shipped_programs_pass_only_declared_launch_arguments():
             assert f'"{key}"' in text, f"{program.id}: {key} is not declared"
 
 
+def test_the_pi_launch_offers_mapping_and_the_cloud_to_the_tablet():
+    text = (ROOT / "launch" / "master" / "omnibot_pi.launch.py").read_text(encoding="utf-8")
+    assembled = text[text.index("return LaunchDescription("):]
+    for name in ("declare_programs", "program_supervisor", "cloud_preview"):
+        assert f"            {name},\n" in assembled, name
+
+
 def test_start_runs_the_listed_launch_file_and_reports_readiness():
     rig = Rig(sim=True)
     assert rig.state("slam_2d") == ("stopped", "needs /scan")
