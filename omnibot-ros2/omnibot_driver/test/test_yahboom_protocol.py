@@ -308,6 +308,16 @@ class TestEmergencyStop:
         assert node.current_twist.linear.y != 0.0
 
 
+def test_controller_does_not_block_the_mux(node):
+    """Behind cmd_vel_mux an idle or lost controller must not zero the base."""
+    node._joy_drives = False
+    node.joy_callback(Joy(axes=[0.0] * 4 + [1.0, 1.0, 0.0, 0.0], buttons=[0] * 8))
+    node.cmd_vel_callback(drive(x=0.1))
+    node.joy_callback(Joy(axes=[0.0] * 4 + [1.0, -1.0, 0.0, 0.0], buttons=[0] * 8))
+    assert node.current_twist.linear.x == 0.1
+    assert node.last_joy_time == 0.0
+
+
 # ── Immediate stop ────────────────────────────────────────────────────────────
 # A zero Twist goes to the board from the callback, not from the 50 ms timer.
 

@@ -140,3 +140,25 @@ def test_missions_work_again_after_the_autonomy_manager_died(planner):
     planner._on_autonomy_state(String(data='{"state": "running"}'))
     planner._on_command(String(data="navigate:kitchen"))
     planner._nav_client.send_goal_async.assert_called_once()
+
+
+@pytest.mark.parametrize("mode", ["teleop", "xbox"])
+def test_a_person_taking_over_ends_the_mission(planner, mode):
+    handle, respond = _start(planner)
+    respond(_future(handle))
+    # The mux still reports the old mode for a moment. That is nobody taking over.
+    planner._on_active_mode(String(data="teleop"))
+    planner._on_active_mode(String(data="nav2"))
+    assert planner._phase == "navigating"
+
+    modes_sent = planner._mode_pub.publish.call_count
+    planner._on_active_mode(String(data=mode))
+    assert planner._phase == "idle"
+    assert planner._mission is None
+    handle.cancel_goal_async.assert_called_once()
+    planner._nav_cancel_client.call_async.assert_called_once()
+    assert _last(planner._policy_enable_pub) is False
+    # The person's choice stands.
+    assert planner._mode_pub.publish.call_count == modes_sent
+    planner._on_active_mode(String(data="nav2"))
+    assert planner._phase == "idle"

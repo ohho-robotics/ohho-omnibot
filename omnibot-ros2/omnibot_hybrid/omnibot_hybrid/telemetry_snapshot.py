@@ -228,6 +228,8 @@ def map_base_mode(control_mode: Optional[str]) -> str:
     mode = control_mode.strip().lower()
     if mode in _AUTO_CONTROL:
         return "auto"
+    if mode == "xbox":
+        return "teleop"
     if mode in _BASE_MODES:
         return mode
     return "idle"
@@ -248,7 +250,7 @@ def map_arm_mode(
         return "not_present"
     control = control_mode.strip().lower() if isinstance(control_mode, str) else ""
     arm = arm_mode.strip().lower() if isinstance(arm_mode, str) else ""
-    if control == "teleop":
+    if control in ("teleop", "xbox"):
         return "teleop"
     if control in _AUTO_CONTROL:
         return "auto"

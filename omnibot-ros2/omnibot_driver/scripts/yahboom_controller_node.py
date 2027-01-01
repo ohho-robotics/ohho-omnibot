@@ -22,48 +22,13 @@ try:
     from stop_latch import TOPIC_SAFETY_STATE, StopLatch  # installed next to this file
 except ImportError:
     from omnibot_driver.scripts.stop_latch import TOPIC_SAFETY_STATE, StopLatch
+try:
+    from xbox_map import BTN_A, at_rest, command, pressed
+except ImportError:
+    from omnibot_driver.scripts.xbox_map import BTN_A, at_rest, command, pressed
 
 _DEBUG_LOG_PATH = os.path.join(os.path.expanduser("~"), ".ros", "omnibot_debug.log")
 
-# ── Xbox Series X controller map (Linux hid-generic / ros-joy) ───────────
-# Analog sticks: left/down = −1.0, right/up = +1.0
-# D-pad hat:     left/down = −1.0, right/up = +1.0
-# Triggers (HID):released = +1.0, fully pressed = −1.0  ← NOT 0→1!
-#   Normalize with: (1 − raw) / 2  →  0.0 (idle) … 1.0 (full press)
-#
-# Axis layout observed on this machine (ros2 topic echo /joy at idle):
-#   [0]=0, [1]=0, [2]=0, [3]=0, [4]=1.0, [5]=1.0, [6]=0, [7]=0
-#   → axes 4 and 5 are the triggers (rest=1.0 confirms hid convention)
-#   → axes 0-3 are the four stick axes
-#
-# Control scheme:
-#   D-pad      → cardinal translation: up/down=fwd/rev, left/right=strafe
-#   Left stick → vert=stride fwd/rev, horiz=turn in-place
-#   RT (axis5) → analog forward speed (squeeze = faster)
-#   Right stick→ pure in-place rotation
-#   RB (btn5)  → deadman — MUST HOLD to drive (beep works without it)
-#   Start(btn7)→ turbo (doubles all speeds)
-#   A (btn0)   → beep (fires without RB)
-#   LB/Back    → reserved for dataset recorder (handled by teleop_recorder_node)
-_AXIS_LS_X = 0  # Left Stick X:  left=−1 … right=+1
-_AXIS_LS_Y = 1  # Left Stick Y:  down=−1 … up=+1
-_AXIS_RS_X = 2  # Right Stick X: left=−1 … right=+1
-_AXIS_RS_Y = 3  # Right Stick Y: down=−1 … up=+1
-_AXIS_LT = 4  # Left Trigger:  HID — released=+1.0, pressed=−1.0
-_AXIS_RT = 5  # Right Trigger: HID — released=+1.0, pressed=−1.0
-_AXIS_DPAD_X = 6  # D-pad X:       left=−1 … right=+1
-_AXIS_DPAD_Y = 7  # D-pad Y:       down=−1 … up=+1
-
-_BTN_A = 0  # A          → beep
-_BTN_LB = 4  # LB         → dataset discard (teleop_recorder_node)
-_BTN_RB = 5  # RB         → deadman switch
-_BTN_BACK = 6  # Back/View  → dataset record  (teleop_recorder_node)
-_BTN_START = 7  # Start/Menu → turbo
-
-_LIN_NORMAL = 0.07  # m/s  (was 0.15 — halved for structural safety)
-_LIN_TURBO = 0.12  # m/s  (was 0.30)
-_ANG_NORMAL = 0.25  # rad/s (was 0.5)
-_ANG_TURBO = 0.5  # rad/s (was 1.0)
 # Safety: zero velocity if no /joy message arrives within this window.
 # joy_node publishes at 20 Hz when a controller is connected, so 0.5 s silence
 # reliably means the controller was powered off or disconnected.
@@ -89,6 +54,9 @@ class YahboomControllerNode(Node):
         # Set True to publish rolling cycle-time stats to /diagnostics at 1 Hz.
         # Zero overhead when False — the guard is checked before every perf_counter call.
         self.declare_parameter("publish_diagnostics", False)
+        # Set false behind cmd_vel_mux, where xbox_drive handles the controller.
+        # Left true, a controller that has been used blocks every other source.
+        self.declare_parameter("joy_drives", True)
 
         # Get parameters
         self.wheel_radius = self.get_parameter("wheel_radius").value
@@ -101,6 +69,7 @@ class YahboomControllerNode(Node):
         self.debug_serial = self.get_parameter("debug_serial").value
         self.publish_tf = self.get_parameter("publish_tf").value
         self._diag_enabled = self.get_parameter("publish_diagnostics").value
+        self._joy_drives = self.get_parameter("joy_drives").value
 
         # Rolling timing accumulators (active only when _diag_enabled=True)
         self._t_cycle = collections.deque(maxlen=100)
@@ -306,75 +275,32 @@ class YahboomControllerNode(Node):
 
     def joy_callback(self, msg):
         try:
-
-            def btn(i):
-                return len(msg.buttons) > i and msg.buttons[i] == 1
-
-            def axis(i):
-                return float(msg.axes[i]) if len(msg.axes) > i else 0.0
-
             now = time.time()
+
+            # A button → beep (debounced 0.5 s)
+            beep = pressed(msg.buttons, BTN_A) and (now - self.last_beep_time) > 0.5
+            if beep and not (self._joy_drives and self._joy_needs_idle):
+                self.get_logger().info("Button A: BEEP")
+                self.send_packet(0x02, struct.pack("<h", 100))
+                self.last_beep_time = now
+
+            if not self._joy_drives:
+                return  # xbox_drive drives through cmd_vel_mux instead.
             self.last_joy_time = now
 
             # Safety gate: block all motion until every input is at idle.
-            # Triggers (HID): idle = +1.0; sticks: idle ≈ 0; D-pad: idle = 0.
             if self._joy_needs_idle:
-                triggers_idle = axis(_AXIS_LT) >= 0.8 and axis(_AXIS_RT) >= 0.8
-                sticks_idle = all(abs(axis(i)) <= 0.2 for i in [0, 1, 2, 3])
-                dpad_idle = axis(_AXIS_DPAD_X) == 0.0 and axis(_AXIS_DPAD_Y) == 0.0
-                if triggers_idle and sticks_idle and dpad_idle:
+                if at_rest(msg.axes):
                     self._joy_needs_idle = False
                     self.get_logger().info("Controller at idle — motion enabled")
                 else:
                     self.current_twist = Twist()
                     return
 
-            # A button → beep (debounced 0.5 s)
-            if btn(_BTN_A) and (now - self.last_beep_time) > 0.5:
-                self.get_logger().info("Button A: BEEP")
-                self.send_packet(0x02, struct.pack("<h", 100))
-                self.last_beep_time = now
-
-            turbo = btn(_BTN_START)
-            lin_scale = _LIN_TURBO if turbo else _LIN_NORMAL
-            ang_scale = _ANG_TURBO if turbo else _ANG_NORMAL
-
-            # ── Physical robot convention (determined empirically) ────────────────
-            # twist.linear.x > 0  = strafe RIGHT,  < 0 = strafe LEFT
-            # twist.linear.y > 0  = FORWARD,       < 0 = BACKWARD
-            # twist.angular.z > 0 = rotate LEFT (CCW)
-            #
-            # Axis signs on this controller:
-            #   DPAD_Y (axis 7): up = −1, down = +1  (Linux HAT Y)
-            #   DPAD_X (axis 6): left = +1, right = −1  (inverted HAT X on this unit)
-            #   LS_Y   (axis 1): up = −1, down = +1  (Linux analog Y)
-            #   LS_X   (axis 0): left = −1, right = +1
-            #   LT     (axis 4): released = +1, pressed = −1  (HID convention)
-
-            # D-pad up/down → FORWARD / BACKWARD  (linear.y)
-            dpad_fwd = -axis(_AXIS_DPAD_Y) * lin_scale  # up(−1)→+fwd, down(+1)→−bwd
-
-            # D-pad left/right → STRAFE  (linear.x)
-            dpad_strafe = axis(_AXIS_DPAD_X) * lin_scale
-
-            # RT → forward,  LT → reverse  (HID: idle=+1.0, full press=−1.0)
-            # Normalise: (1 − raw) / 2  →  0.0 (idle) … 1.0 (full press)
-            trigger_fwd = max(0.0, (1.0 - axis(_AXIS_RT)) / 2.0) * lin_scale
-            trigger_rev = max(0.0, (1.0 - axis(_AXIS_LT)) / 2.0) * lin_scale
-
-            # Right stick vertical → FORWARD / BACKWARD  (linear.y)
-            ls_fwd = -axis(_AXIS_RS_Y) * lin_scale  # up(−1)→+fwd, down(+1)→−bwd
-
-            # Right stick horizontal → turn (stride-coupled)
-            ls_wz = -axis(_AXIS_RS_X) * ang_scale  # left(−1)→+wz=CCW, right(+1)→−wz=CW
-
-            # Left stick horizontal → pure in-place rotation
-            rs_wz = -axis(_AXIS_LS_X) * ang_scale
-
             twist = Twist()
-            twist.linear.x = dpad_strafe
-            twist.linear.y = -(dpad_fwd + trigger_fwd - trigger_rev + ls_fwd)
-            twist.angular.z = ls_wz + rs_wz
+            twist.linear.x, twist.linear.y, twist.angular.z = command(
+                msg.axes, msg.buttons
+            )
             if not self._emergency_stop:
                 self.current_twist = twist
 

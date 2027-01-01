@@ -41,6 +41,8 @@ def generate_launch_description():
         launch_arguments={
             "use_foxglove": foxglove_available,
             "ekf": ekf_available,
+            # Only yahboom_controller_node reads /joy.
+            "ros2_control": "false",
         }.items(),
     )
 

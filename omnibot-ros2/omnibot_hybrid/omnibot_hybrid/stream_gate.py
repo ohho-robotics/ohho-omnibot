@@ -27,7 +27,10 @@ import math
 from omnibot_hybrid.stop_latch import StopLatch
 
 DEFAULT_MODE = "teleop"
-VALID_MODES = ("nav2", "vla", "teleop", "rl_nav")
+VALID_MODES = ("nav2", "vla", "teleop", "rl_nav", "xbox")
+# A person drives. "teleop" is the tablet, headset or website, "xbox" the
+# controller on the robot. The arm is in teleop in both.
+HAND_MODES = ("teleop", "xbox")
 AUTONOMOUS_MODES = ("nav2", "vla", "rl_nav")
 _VALID = frozenset(VALID_MODES)
 # Held: no source is forwarded. Only the base-alone topic can select it.
@@ -167,14 +170,13 @@ class StreamGate:
         stale = arm is None or float(now) - self._arm_at >= ARM_REPORT_TIMEOUT_S
         # One mux can miss a mode message that the other one got. Then the modes
         # are separate in fact, whatever was asked for.
-        disagree = not stale and (arm.get("mode") == DEFAULT_MODE) != (
-            self.mode == DEFAULT_MODE
-        )
+        by_hand = self.mode in HAND_MODES
+        disagree = not stale and (arm.get("mode") == DEFAULT_MODE) != by_hand
         if not self.split and not (arm and arm["split"]) and not disagree:
             return LIMIT_FREE
         if stale:
             return LIMIT_LOCKED
-        if self.mode == DEFAULT_MODE and arm.get("mode") == DEFAULT_MODE:
+        if by_hand and arm.get("mode") == DEFAULT_MODE:
             # One person moves both by hand, as with /control_mode teleop.
             return LIMIT_FREE
         if arm["working"] and not arm["carry"]:

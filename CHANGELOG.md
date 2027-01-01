@@ -15,12 +15,15 @@ All notable changes to the OmniBot VR profile are documented here.
 - `arm_driver_node` works with LeRobot 0.3.3. A missing library or a failed bus connection is now an error instead of a silent switch to simulation. Set `simulate:=true` to run without an arm. Tested with a fake bus, not on hardware.
 - An arm command that leaves out a joint now holds that joint. It used to move towards 0. The Gazebo arm follows the same rule.
 - A failed servo read no longer publishes zeros as the arm's position.
+- `robot_with_joy.launch.py` and `bringup_with_xbox.launch.py` drive again. They started the ros2_control base, which does not read `/joy`.
 - The Pi launch starts from a fresh clone. The motor and arm driver scripts were not executable, so a `--symlink-install` build could not launch them.
 - 2-D mapping works from the Pi launch. slam_toolbox was never activated, and the EKF attached `odom` to `base_link` instead of the URDF root `base_footprint`. Checked in a container with simulated sensors, not on hardware.
 - Documented launch commands use the file name only. The old form with a `master/` folder in front does not work.
 
 ### Added for the physical robot
 
+- Mode `xbox` on `/control_mode`. The Xbox controller goes through `cmd_vel_mux` on the Pi launch, so the tablet, Nav2 and the controller can be switched without a restart, and an idle controller no longer blocks the others. Checked in a container with a simulated controller and motor board, not on hardware.
+- A person who selects `teleop` or `xbox` ends the running mission and its Nav2 goal.
 - `scripts/setup_pi.sh`, `scripts/robot_env.sh` and [docs/pi-setup.md](docs/pi-setup.md). The setup patches the Astra driver so it builds on Jazzy.
 - `base_port`, `arm_port` and `slam3d` arguments on `omnibot_pi.launch.py`.
 

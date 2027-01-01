@@ -52,6 +52,8 @@ install(PROGRAMS
   scripts/mecanum_controller_node.py
   scripts/serial_bridge_node.py
   scripts/stop_latch.py
+  scripts/xbox_drive.py
+  scripts/xbox_map.py
   scripts/yahboom_controller_node.py
   scripts/yahboom_test_node.py
   DESTINATION lib/${PROJECT_NAME}
@@ -84,6 +86,11 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_yahboom_protocol
     test/test_yahboom_protocol.py
     TIMEOUT 120
+    APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}/..
+  )
+  ament_add_pytest_test(test_xbox_drive
+    test/test_xbox_drive.py
+    TIMEOUT 60
     APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}/..
   )
 endif()

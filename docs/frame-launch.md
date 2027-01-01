@@ -43,6 +43,7 @@ The flagship stack coordinates motion, perception, and state through a multiplex
 | `/cmd_vel/vla` | `geometry_msgs/msg/Twist` | `vla_node` / `policy_node` | `cmd_vel_mux` | Semantic VLA vision-guided velocity commands |
 | `/cmd_vel/teleop` | `geometry_msgs/msg/Twist` | Joystick / Web / Quest | `cmd_vel_mux` | Manual operator teleoperation commands |
 | `/cmd_vel/rl` | `geometry_msgs/msg/Twist` | `rl_nav_node` | `cmd_vel_mux` | Reinforcement learning policy velocity commands |
+| `/cmd_vel/xbox` | `geometry_msgs/msg/Twist` | `xbox_drive` | `cmd_vel_mux` | Xbox controller, in mode `xbox` |
 | `/cmd_vel/out` | `geometry_msgs/msg/Twist` | `cmd_vel_mux` | `yahboom_driver` | Gated output velocity passed directly to base motors |
 
 ### Arm Manipulation Topics
@@ -81,9 +82,9 @@ The flagship stack coordinates motion, perception, and state through a multiplex
 
 | Topic | Type | Source / Publisher | Target / Subscriber | Purpose |
 |---|---|---|---|---|
-| `/control_mode` | `std_msgs/msg/String` | `mission_planner` / User | `cmd_vel_mux`, `arm_cmd_mux` | Mode selector (`teleop`, `nav2`, `vla`, `rl_nav`) |
+| `/control_mode` | `std_msgs/msg/String` | `mission_planner` / User | `cmd_vel_mux`, `arm_cmd_mux` | Mode selector (`teleop`, `xbox`, `nav2`, `vla`, `rl_nav`) |
 | `/control_mode/active` | `std_msgs/msg/String` | `cmd_vel_mux` | Mission / Telemetry | Confirmed active multiplexer mode |
-| `/base/control_mode` | `std_msgs/msg/String` | client | `cmd_vel_mux` | Base mode only: `teleop`, `nav2`, `vla`, `rl_nav`, `hold` |
+| `/base/control_mode` | `std_msgs/msg/String` | client | `cmd_vel_mux` | Base mode only: `teleop`, `xbox`, `nav2`, `vla`, `rl_nav`, `hold` |
 | `/arm/control_mode` | `std_msgs/msg/String` | client | `arm_cmd_mux` | Arm mode only: `teleop`, `policy`, `rl_arm`, `moveit`, `hold` |
 | `/arm/control_mode/active` | `std_msgs/msg/String` | `arm_cmd_mux` | clients | The arm mode in effect |
 | `/arm/activity` | `std_msgs/msg/String` | `arm_cmd_mux` | `cmd_vel_mux` | JSON: arm mode, working, in carry pose |

@@ -96,7 +96,7 @@ if $ARM; then
 fi
 
 step "Device access"
-$SUDO usermod -aG dialout,video "$(id -un)"
+$SUDO usermod -aG dialout,video,input "$(id -un)"
 
 step "Done"
 echo "Log out and in again once, so the serial and camera permissions apply."

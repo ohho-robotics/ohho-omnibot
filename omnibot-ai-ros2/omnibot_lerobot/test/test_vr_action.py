@@ -420,3 +420,13 @@ def test_a_part_that_is_not_hand_driven_is_never_recorded_as_hand_driven():
     assert sample.arm_source == "none"
     assert np.allclose(sample.action[:6], 0.0)
     assert sample.base_source == "mux"
+
+
+def test_xbox_driving_is_recorded_from_the_mux_output():
+    from omnibot_lerobot.vr_action import select_stream
+
+    stale_tablet, driven = np.zeros(3), np.ones(3)
+    for prefer in ("teleop", "mux"):
+        value, source = select_stream(stale_tablet, driven, "xbox", prefer)
+        assert value is driven
+        assert source == "mux"

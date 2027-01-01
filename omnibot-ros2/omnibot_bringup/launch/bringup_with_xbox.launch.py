@@ -18,7 +18,9 @@ def generate_launch_description():
 
     # create launch files
     robot_launch = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(robot_launch_path)
+        PythonLaunchDescriptionSource(robot_launch_path),
+        # Only yahboom_controller_node reads /joy.
+        launch_arguments={"ros2_control": "false"}.items(),
     )
 
     joy_teleop_launch = IncludeLaunchDescription(
