@@ -142,6 +142,15 @@ not measured.
   failures. The position reader now tries again when it crashes. Flow matching
   and SmolVLA were scored with that fix, the first three methods without it.
 
+### Warning of a failing pick
+
+`warning_model:=/model/warning.onnx` runs a world model next to a camera policy.
+It warns of picks that are about to fail and does not change the score. On 60
+unseen flow matching tries it warned within 25 seconds of all 29 failures, with
+2 false alarms in 30 good picks. One try was left out because the policy server
+failed. `record_tries:=/out/tries` records the tries it learns from. See the
+[world_engine guide](../omnibot-ai-engines/world_engine/README.md).
+
 ## GPU machine
 
 Use a ROS 2 Jazzy + Gazebo Harmonic image, `--gpus all`, and a unique

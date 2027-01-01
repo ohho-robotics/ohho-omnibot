@@ -69,3 +69,18 @@ def placed(position, target, surface_top, height):
         f"it ended up {side * 100:.0f} cm to the side and {up * 100:+.0f} cm in height",
         fatal=True,
     )
+
+
+def pick_warning(heard):
+    """What pick_warning_node says about the running pick. None when it is not watching.
+
+    For people to read. Nothing in the manager acts on it.
+    """
+    if not isinstance(heard, dict) or not (heard.get("loaded") and heard.get("active")):
+        return None
+    return {
+        "warning": heard.get("warning") is True,
+        "risk": heard.get("risk"),
+        "limit": heard.get("limit"),
+        "warned_at_s": heard.get("warned_at_s"),
+    }

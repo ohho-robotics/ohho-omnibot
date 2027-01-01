@@ -59,6 +59,7 @@ GRIPPER_OPEN_RAD = 0.8
 GRIPPER_CLOSED_RAD = -0.1
 FRESH_S = 1.0
 RUNTIME_FRESH_S = 5.0
+WARNING_FRESH_S = 3.0
 MODE_RESEND_S = 0.5
 MODE_LIMIT_S = 8.0
 # How far a pose may be off and still count as reached or kept.
@@ -120,6 +121,7 @@ class Robot:
         self._object = (None, -math.inf)
         self._scan = (None, -math.inf)
         self._runtime = ({}, -math.inf)
+        self._warning = ({}, -math.inf)
         self._moves_at = {"policy": -math.inf, "rl_arm": -math.inf}
         self._latency = deque(maxlen=10)
         self._planner_phase = "idle"
@@ -148,6 +150,7 @@ class Robot:
         text("/base/limit/active", lambda limit: setattr(self, "base_limit", limit))
         text("/arm/activity", self._on_activity)
         text("/policy/runtime", self._on_runtime, LATCHED)
+        text("/policy/warning", self._on_warning, LATCHED)
         text("/mission/status", self._on_planner)
         text("/robot_description", self._on_description, LATCHED)
         node.create_subscription(Bool, "/emergency_stop", self._on_stop, 10)
@@ -213,6 +216,12 @@ class Robot:
     def _on_runtime(self, text):
         try:
             self._runtime = (json.loads(text), self.now())
+        except ValueError:
+            pass
+
+    def _on_warning(self, text):
+        try:
+            self._warning = (json.loads(text), self.now())
         except ValueError:
             pass
 
@@ -349,6 +358,7 @@ class Robot:
         return {
             "methods": listing(self.facts(), model and model["type"]),
             "model": model,
+            "pick_warning": checks.pick_warning(self._fresh(self._warning, WARNING_FRESH_S)),
             "simulation": self._simulation,
             "modes": dict(self._active),
             "arm_power": self._arm_power,

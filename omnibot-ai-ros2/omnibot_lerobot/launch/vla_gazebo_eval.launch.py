@@ -93,6 +93,11 @@ def _launch_setup(context, *args, **kwargs):
 
     rl_arm = model_type == "rl_arm"
     record_video = _enabled(LaunchConfiguration("record_video").perform(context))
+    warning_model = LaunchConfiguration("warning_model").perform(context)
+    record_tries = LaunchConfiguration("record_tries").perform(context)
+    watch = bool(warning_model or record_tries)
+    if watch and rl_arm:
+        raise RuntimeError("the pick warning watches camera policies, not rl_arm")
 
     bringup = FindPackageShare("omnibot_bringup").perform(context)
     hybrid = FindPackageShare("omnibot_hybrid").perform(context)
@@ -190,6 +195,22 @@ def _launch_setup(context, *args, **kwargs):
         ]
     else:
         actions.append(policy)
+    if watch:
+        actions.append(
+            Node(
+                package="omnibot_lerobot",
+                executable="pick_warning_node",
+                name="pick_warning_node",
+                output="screen",
+                parameters=[
+                    {
+                        "model_path": warning_model,
+                        "record_dir": record_tries,
+                        "use_sim_time": True,
+                    }
+                ],
+            )
+        )
     if run_eval:
         driver = Node(
             package="omnibot_lerobot",
@@ -284,6 +305,16 @@ def generate_launch_description():
                 "record_video",
                 default_value="false",
                 description="Save an MP4 of the policy's cameras for every trial.",
+            ),
+            DeclareLaunchArgument(
+                "warning_model",
+                default_value="",
+                description="Exported world model that warns of a failing pick.",
+            ),
+            DeclareLaunchArgument(
+                "record_tries",
+                default_value="",
+                description="Folder for try-NNN.npz files, to train the warning.",
             ),
             DeclareLaunchArgument("camera_width", default_value="960"),
             DeclareLaunchArgument("camera_rate", default_value="30"),
