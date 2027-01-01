@@ -50,7 +50,7 @@ def _run(folder, count=2, seconds=4.0):
             )
             row = {
                 "event": "trial_finished", "trial": i + 1, "seed": i, "success": i % 2 == 0,
-                "outcome": "x", "duration_s": seconds,
+                "outcome": "x", "duration_s": seconds, "inference_errors": 99 if i == 4 else 0,
             }
             log.write(json.dumps(row) + "\n")
 
@@ -58,6 +58,8 @@ def _run(folder, count=2, seconds=4.0):
 def test_recordings_must_match_the_results(tmp_path):
     from world_engine.train import load_run
 
+    _run(tmp_path / "broken", count=5)
+    assert len(load_run(tmp_path / "broken")) == 4
     _run(tmp_path / "a")
     assert [one["success"] for one in load_run(tmp_path / "a")] == [True, False]
     (tmp_path / "a/tries/try-002.npz").unlink()

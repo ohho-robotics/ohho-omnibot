@@ -25,6 +25,9 @@ from world_engine import measure
 from world_engine.model import AHEAD, Eyes, Scale, Warner, WorldModel, export
 
 
+MAX_LOST_ANSWERS = 30  # of about 600. More is a broken server, not a bad pick.
+
+
 def load_run(folder: Path) -> list[dict]:
     """Every recorded try with its result. Refuses a folder that does not line up."""
     with open(folder / "progress.jsonl", encoding="utf8") as log:
@@ -41,6 +44,9 @@ def load_run(folder: Path) -> list[dict]:
             raise ValueError(f"{path} is {one['t'][-1]:.0f} s, its result {row['duration_s']} s")
         if row["outcome"] == "pose_unread":
             continue  # The result is not known.
+        if row["inference_errors"] > MAX_LOST_ANSWERS:
+            print(f"left out {path}: the policy lost {row['inference_errors']} answers")
+            continue
         one.update(success=bool(row["success"]), seed=row["seed"])
         tries.append(one)
     return tries
