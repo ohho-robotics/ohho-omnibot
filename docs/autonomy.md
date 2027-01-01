@@ -22,6 +22,8 @@ ros2 topic echo /ohho/autonomy/log
 
 `/ohho/autonomy/state` lists every method in `methods` (`key`, `name`, `part`, `ready`, `why`, `proven`), and the learned model in memory in `model` (`type`, `checkpoint`). `policy` runs any model `policy_node` can load, so its name carries the model, for example `Learned policy (ACT)`.
 
+`pick_warning` in the same message is what the world model says about the running pick: `warning`, `risk`, `limit` and `warned_at_s`, or null when nothing is watching. It is for people to read. The manager does not act on it. See the [world_engine guide](../omnibot-ai-engines/world_engine/README.md).
+
 The base and the arm work at the same time only while the arm is in a carry pose. `cmd_vel_mux` enforces that as well, see [safety.md](safety.md#separate-base-and-arm-control).
 
 A method that is not proven runs in simulation only. On a robot, list the proven ones in the `proven_methods` parameter. The list is empty by default, so nothing runs.
