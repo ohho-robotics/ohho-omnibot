@@ -328,7 +328,7 @@ flowchart LR
     V[VLA policy_node]
     R[RL policy]
   end
-  CM["/control_mode<br/>teleop · nav2 · vla · rl_nav<br/>or one mode per part"]
+  CM["/control_mode<br/>teleop · xbox · nav2 · vla · rl_nav<br/>or one mode per part"]
   ES["/emergency_stop"]
   T --> BM[cmd_vel_mux]
   A --> BM

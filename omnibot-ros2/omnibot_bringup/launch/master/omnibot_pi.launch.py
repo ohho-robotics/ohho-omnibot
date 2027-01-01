@@ -26,7 +26,8 @@ What this starts (in order):
   │                          velocity_smoother, lifecycle_manager             │
   ├─ CONTROL ROUTING ───────────────────────────────────────────────────────┤
   │  teleop_safety           raw teleop → caps, watchdog, latched e-stop    │
-  │  cmd_vel_mux             routes nav2/vla/teleop/rl_nav → motors           │
+  │  cmd_vel_mux             routes nav2/vla/teleop/rl_nav/xbox → motors      │
+  │  joy_node, xbox_drive    Xbox controller, used in mode "xbox"             │
   │  arm_cmd_mux             routes teleop/policy/rl_arm → arm driver         │
   │  mission_planner         parses /mission/command → Nav2 + VLA goals       │
   ├─ CONNECTIVITY ──────────────────────────────────────────────────────────┤
@@ -233,6 +234,11 @@ def generate_launch_description():
     )
 
     # Serial ports
+    declare_xbox = DeclareLaunchArgument(
+        "xbox",
+        default_value="true",
+        description="Read an Xbox controller paired with the Pi (mode xbox)",
+    )
     declare_base_port = DeclareLaunchArgument(
         "base_port", default_value="/dev/ttyUSB0", description="Yahboom board"
     )
@@ -273,6 +279,8 @@ def generate_launch_description():
                 "publish_tf": False,
                 # Android app subscribes /diagnostics — publish driver health
                 "publish_diagnostics": True,
+                # The controller goes through cmd_vel_mux (xbox_drive below).
+                "joy_drives": False,
             }
         ],
         remappings=[("cmd_vel", "/cmd_vel/out")],
@@ -554,6 +562,23 @@ def generate_launch_description():
         parameters=[{"default_mode": "nav2"}],
     )
 
+    # The controller drives only while the mode is "xbox", so this can stay on.
+    joy_node = Node(
+        package="joy",
+        executable="joy_node",
+        name="joy_node",
+        output="screen",
+        condition=IfCondition(LaunchConfiguration("xbox")),
+        parameters=[{"deadzone": 0.1, "autorepeat_rate": 20.0}],
+    )
+    xbox_drive = Node(
+        package="omnibot_driver",
+        executable="xbox_drive.py",
+        name="xbox_drive",
+        output="screen",
+        condition=IfCondition(LaunchConfiguration("xbox")),
+    )
+
     # ── 15. arm_cmd_mux ───────────────────────────────────────────────────────
     # Routes: teleop | policy | rl_arm → /arm/joint_commands/out → arm_driver
     arm_cmd_mux = Node(
@@ -612,6 +637,7 @@ def generate_launch_description():
             declare_web_video,
             declare_rosbridge,
             declare_gateway,
+            declare_xbox,
             declare_base_port,
             declare_arm_port,
             declare_cam_front,
@@ -646,6 +672,8 @@ def generate_launch_description():
             # Control routing
             teleop_safety,
             cmd_vel_mux,
+            joy_node,
+            xbox_drive,
             arm_cmd_mux,
             mission_planner,
             # Connectivity (delayed to let DDS settle). OHH-196 gateway.

@@ -35,13 +35,19 @@ ros2 service call /ohho/estop_reset std_srvs/srv/Trigger
 
 The reset needs `teleop_safety`. A launch that starts one of these nodes without it, such as `yahboom_base_control.launch.py`, `policy_inference.launch.py`, or `rl_inference.launch.py` on its own, stays stopped until that node is restarted. `sim.launch.py` starts none of these nodes: its ros2_control adapter still resumes when `/emergency_stop` goes false.
 
+## Xbox controller
+
+`omnibot_pi.launch.py` reads the controller but forwards it only in mode `xbox`, through `cmd_vel_mux` like every other source. `xbox_drive` sends nothing until everything on the controller has been let go once after the mode was selected, and again after the controller was lost. It obeys the `teleop_safety` stop, including the one at start-up, but not its heartbeat or speed limits: the controller talks to the Pi directly, `xbox_drive` stops the base after 0.3 s without `/joy`, and the top speed is 0.12 m/s per input.
+
+Launches without a mux (`robot_with_joy.launch.py`, `bringup_with_xbox.launch.py`) still let the driver read `/joy` itself. There, a controller that has been used blocks every other source.
+
 ## Separate base and arm control
 
 `/control_mode` sets the base and the arm together, as before. Two more topics set one part and leave the other alone:
 
 | Topic | Values |
 |---|---|
-| `/base/control_mode` | `teleop`, `nav2`, `vla`, `rl_nav`, `hold` |
+| `/base/control_mode` | `teleop`, `xbox`, `nav2`, `vla`, `rl_nav`, `hold` |
 | `/arm/control_mode` | `teleop`, `policy`, `rl_arm`, `moveit`, `hold` |
 
 `hold` passes no commands for that part. The next `/control_mode` message puts both parts back together. An emergency stop puts both parts in `teleop`, and only `teleop` and `hold` are accepted until the reset. The modes in effect are on `/control_mode/active` (base) and `/arm/control_mode/active` (arm). `/arm/cmd_mode` only chooses between `policy` and `rl_arm` for the paired modes.
@@ -79,7 +85,7 @@ These rules are unit-tested, and [`test_drive_while_moveit_holds.py`](../omnibot
 
 ## cmd_vel source staleness (OHH-195)
 
-`StreamGate` in [`omnibot-ros2/omnibot_hybrid/omnibot_hybrid/stream_gate.py`](../omnibot-ros2/omnibot_hybrid/omnibot_hybrid/stream_gate.py) is the base-velocity gate behind `cmd_vel_mux`. It forwards only the active source (`teleop`, `nav2`, `vla`, `rl_nav`) and publishes one zero Twist on a mode change or a rising `/emergency_stop`. Parameter `source_timeout_s` defaults to 0.3 s. A smaller positive value is kept. A value above 0.3 s is clamped to 0.3 s and a warning is logged. Zero, negative, and non-numeric values keep 0.3 s and log a warning, so the watchdog stays armed. The clock is `time.monotonic`, so a stalled ROS sim clock cannot freeze it.
+`StreamGate` in [`omnibot-ros2/omnibot_hybrid/omnibot_hybrid/stream_gate.py`](../omnibot-ros2/omnibot_hybrid/omnibot_hybrid/stream_gate.py) is the base-velocity gate behind `cmd_vel_mux`. It forwards only the active source (`teleop`, `xbox`, `nav2`, `vla`, `rl_nav`) and publishes one zero Twist on a mode change or a rising `/emergency_stop`. Parameter `source_timeout_s` defaults to 0.3 s. A smaller positive value is kept. A value above 0.3 s is clamped to 0.3 s and a warning is logged. Zero, negative, and non-numeric values keep 0.3 s and log a warning, so the watchdog stays armed. The clock is `time.monotonic`, so a stalled ROS sim clock cannot freeze it.
 
 After the mux forwards a command from the active source, a 0.05 s timer (`SOURCE_STALE_TICK_S` in [`cmd_vel_mux.py`](../omnibot-ros2/omnibot_hybrid/omnibot_hybrid/cmd_vel_mux.py)) checks that source. The first check at or after the timeout publishes one zero Twist on `/cmd_vel/out` and logs that once. Later checks in the same silence do not publish again. A new forwarded command starts the window over. Silence before the first forwarded command does not publish. A command on an inactive source does not refresh the active source. The zero therefore goes out no later than `source_timeout_s` plus one timer tick after the last forwarded command.
 

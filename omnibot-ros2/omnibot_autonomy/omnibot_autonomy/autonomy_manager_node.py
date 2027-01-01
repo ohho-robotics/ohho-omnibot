@@ -194,7 +194,7 @@ class AutonomyManagerNode(Node):
         """A person used the mode buttons during a task. The person wins."""
         if self._manager.state != "running":
             return
-        if mode == "teleop":
+        if mode in ("teleop", "xbox"):
             self._manager.take(part)
         else:
             self._manager.pause(f"Someone set the {part} mode to {mode}")

@@ -278,7 +278,9 @@ class Robot:
         self._send_mode(part, "hold")
 
     def hand_over(self, part):
-        self._send_mode(part, "teleop")
+        # Someone who picked the Xbox controller keeps it.
+        xbox = part == BASE and self._active.get(BASE) == "xbox"
+        self._send_mode(part, "xbox" if xbox else "teleop")
 
     def start(self, step, method):
         run = {

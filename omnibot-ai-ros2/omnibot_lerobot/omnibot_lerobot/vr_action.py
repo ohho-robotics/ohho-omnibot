@@ -54,7 +54,7 @@ DEFAULT_ARM_MUX_TOPIC = "/arm/joint_commands/out"
 DEFAULT_BASE_COMMAND_TOPIC = "/cmd_vel/teleop"
 DEFAULT_BASE_MUX_TOPIC = "/cmd_vel/out"
 DEFAULT_CONTROL_MODE_TOPIC = "/control_mode"
-CONTROL_MODES = ("teleop", "vla", "nav2", "rl_nav")
+CONTROL_MODES = ("teleop", "vla", "nav2", "rl_nav", "xbox")
 
 SOURCE_TELEOP = "teleop"
 SOURCE_MUX = "mux"
@@ -235,8 +235,9 @@ def select_stream(
     is the forwarded command after the mux gate. A non-teleop mode never
     selects the mux, so policy and navigation commands are not recorded.
     """
-    teleop_sample = teleop
-    mux_allowed = mux is not None and control_mode == "teleop"
+    # The Xbox controller has no teleop topic, only the mux output.
+    teleop_sample = None if control_mode == "xbox" else teleop
+    mux_allowed = mux is not None and control_mode in ("teleop", "xbox")
     if prefer == PREFER_MUX:
         if mux_allowed:
             return mux, SOURCE_MUX

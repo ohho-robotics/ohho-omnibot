@@ -26,6 +26,8 @@ COMMAND_SEC = 0.05
 MAX_LAG_RAD = 0.5
 # Modes arm_cmd_mux accepts. It ignores anything else, and so does this.
 CONTROL_MODES = ("teleop", "vla", "nav2", "rl_nav")
+# The Xbox controller drives the base. The arm is in teleop meanwhile.
+XBOX_MODE = "xbox"
 # The follower gripper stops on an object while the leader keeps closing.
 GRIPPER = "arm_gripper"
 
@@ -85,6 +87,8 @@ class LeaderFollow:
         """Same rule as arm_cmd_mux: a stop returns the mode to teleop, and
         the other modes are refused until it is reset."""
         mode = str(mode).strip().lower()
+        if mode == XBOX_MODE:
+            mode = "teleop"
         stopped = self._estop or self._stop_latched
         if mode in CONTROL_MODES and not (stopped and mode != "teleop"):
             self._mode = mode

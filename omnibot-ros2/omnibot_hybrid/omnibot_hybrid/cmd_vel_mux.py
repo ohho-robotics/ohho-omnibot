@@ -12,9 +12,11 @@ Topic routing
     /cmd_vel/vla      ← VLA inference node
     /cmd_vel/teleop   ← teleop_safety (clients publish /cmd_vel/teleop_raw)
     /cmd_vel/rl       ← Isaac Lab RL navigation policy (rl_nav_node)
+    /cmd_vel/xbox     ← xbox_drive, from the controller paired with the robot
 
   Mode control:
-    /control_mode     ← std_msgs/String  "nav2" | "vla" | "teleop" | "rl_nav"
+    /control_mode     ← std_msgs/String  "nav2" | "vla" | "teleop" | "rl_nav" |
+                                         "xbox"
                                          sets base and arm together
     /base/control_mode ← std_msgs/String the same values, or "hold". Base only
     /arm/activity     ← std_msgs/String  JSON from arm_cmd_mux. When base and arm
@@ -62,6 +64,7 @@ from omnibot_hybrid.stream_gate import (
     DEFAULT_SOURCE_TIMEOUT_S,
     LIMIT_LOCKED,
     LIMIT_SLOW,
+    VALID_MODES,
     StreamGate,
     normalize_mode,
 )
@@ -96,7 +99,7 @@ class CmdVelMux(Node):
     ----------
     default_mode : str
         Starting mode before any /control_mode message arrives.
-        One of "teleop" (default), "nav2", "vla", "rl_nav".
+        One of "teleop" (default), "nav2", "vla", "rl_nav", "xbox".
         An unknown value falls back to teleop.
     source_timeout_s : float
         Silence after which the active source is stale. Default 0.3 s.
@@ -104,7 +107,7 @@ class CmdVelMux(Node):
         Zero, negative, and non-numeric values keep 0.3 s.
     """
 
-    VALID_MODES = ("nav2", "vla", "teleop", "rl_nav")
+    VALID_MODES = VALID_MODES
     SOURCE_STALE_TICK_S = SOURCE_STALE_TICK_S
 
     def __init__(self):
@@ -133,6 +136,7 @@ class CmdVelMux(Node):
         self.create_subscription(Twist, "/cmd_vel/vla", self._vla_cb, 10)
         self.create_subscription(Twist, "/cmd_vel/teleop", self._teleop_cb, 10)
         self.create_subscription(Twist, "/cmd_vel/rl", self._rl_nav_cb, 10)
+        self.create_subscription(Twist, "/cmd_vel/xbox", self._xbox_cb, 10)
         self.create_subscription(String, "/control_mode", self._mode_cb, 10)
         self.create_subscription(
             String, "/base/control_mode", self._base_mode_cb, 10
@@ -312,6 +316,9 @@ class CmdVelMux(Node):
 
     def _rl_nav_cb(self, msg: Twist) -> None:
         self._forward("rl_nav", msg)
+
+    def _xbox_cb(self, msg: Twist) -> None:
+        self._forward("xbox", msg)
 
     # ── Periodic feedback ─────────────────────────────────────────────────────
 
