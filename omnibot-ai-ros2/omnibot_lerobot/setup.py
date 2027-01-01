@@ -41,6 +41,7 @@ setup(
             "teleop_recorder_node = omnibot_lerobot.teleop_recorder_node:main",
             "scripted_vr_headset = omnibot_lerobot.scripted_vr_headset:main",
             "bev_stitcher_node = omnibot_lerobot.bev_stitcher_node:main",
+            "sim_pick_poses = omnibot_lerobot.sim_pick_poses:main",
             "vla_gazebo_eval = omnibot_lerobot.vla_gazebo_eval:main",
             "sim_mission_dispatch = omnibot_lerobot.sim_mission_dispatch:main",
         ],

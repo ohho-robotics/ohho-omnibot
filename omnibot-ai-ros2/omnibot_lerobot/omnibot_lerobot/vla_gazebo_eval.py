@@ -699,6 +699,9 @@ def write_not_run_file(directory: Path | str, reason: str, **kwargs: Any) -> tup
 class VlaGazeboEval(Node):
     """Publish the headset Start path, score cube-in-bin, then return to teleop."""
 
+    # Which arm source the mux forwards: rl_arm_node, or policy_node.
+    _arm_source = "policy"
+
     def __init__(self) -> None:
         super().__init__("vla_gazebo_eval")
         self.declare_parameter("sim_session", False)
@@ -723,6 +726,8 @@ class VlaGazeboEval(Node):
         self._output_dir = Path(str(self.get_parameter("output_dir").value))
         self._task = str(self.get_parameter("task").value)
         self._model_type = str(self.get_parameter("model_type").value)
+        if self._model_type == "rl_arm":
+            self._arm_source = "rl_arm"
         self._checkpoint = str(self.get_parameter("checkpoint").value)
         self._device = str(self.get_parameter("device").value)
         self._trials = int(self.get_parameter("trials").value)
@@ -792,7 +797,8 @@ class VlaGazeboEval(Node):
         self.create_subscription(String, "/policy/guard_event", self._on_guard, 10)
         self.create_subscription(Float64, "/policy/inference_ms", self._on_inference_ms, 10)
         self.create_subscription(DiagnosticArray, "/diagnostics", self._on_diagnostics, 10)
-        self.create_subscription(JointState, "/arm/joint_commands/policy", self._on_policy_arm, 10)
+        commands = "/arm/joint_commands/" + ("rl" if self._arm_source == "rl_arm" else "policy")
+        self.create_subscription(JointState, commands, self._on_policy_arm, 10)
         self.create_subscription(JointState, "/arm/joint_commands/out", self._on_arm_out, 10)
         self.create_subscription(String, "/control_mode/active", self._on_control_mode, 10)
         self.create_subscription(String, "/arm/cmd_mode/active", self._on_arm_mode, 10)
@@ -937,7 +943,10 @@ class VlaGazeboEval(Node):
             self._write_not_run(f"policy did not load: {reason}", runtime=runtime)
             return 2
         reported_delta = float(runtime.get("max_joint_delta_rad", -1))
-        if abs(reported_delta - MAX_JOINT_DELTA_RAD) > 1e-6:
+        # rl_arm_node moves less per command than the guard allows.
+        within = 0.0 < reported_delta <= MAX_JOINT_DELTA_RAD + 1e-6
+        exact = abs(reported_delta - MAX_JOINT_DELTA_RAD) <= 1e-6
+        if not (within if self._arm_source == "rl_arm" else exact):
             self._write_not_run(
                 f"policy_node max_joint_delta_rad is {reported_delta}, expected 0.15. "
                 "Refusing to run with a different joint-delta guard.",
@@ -992,13 +1001,13 @@ class VlaGazeboEval(Node):
         final_enable = self._enable_state
         samples, black, stale, errors = self._snapshot_counts()
         diagnostics = dict(self._diagnostics)
-        frames = self._frames_ready(runtime)
+        frames = bool(self._required_keys(runtime)) and self._frames_ready(runtime)
         with self._lock:
             commands_seen = self._policy_commands_seen
             forwarded = self._policy_commands_forwarded
             observed_delta = self._max_joint_delta
             violated = self._guard_violated
-        guard_active = (not violated) and abs(reported_delta - MAX_JOINT_DELTA_RAD) <= 1e-6
+        guard_active = not violated
         if observed_delta is not None and observed_delta > MAX_JOINT_DELTA_RAD + 1e-3:
             guard_active = False
         notes = (
@@ -1007,6 +1016,11 @@ class VlaGazeboEval(Node):
             "Trial time limits and durations are Gazebo seconds. "
             f"Scene layout: {self._layout}."
         )
+        if self._arm_source == "rl_arm":
+            notes += (
+                " The policy was given the exact cube and bin poses by the simulator."
+                " It saw no camera, unlike the camera policies."
+            )
         if not samples:
             notes += " No /policy/inference_ms samples were published."
         document = make_eval_document(
@@ -1126,13 +1140,20 @@ class VlaGazeboEval(Node):
 
     def _wait_scene(self, runtime: Mapping[str, Any]) -> str | None:
         def ready() -> bool:
-            return self._clock_seen and self._frames_ready(runtime) and self._poses_present()
+            return (
+                self._clock_seen
+                and self._measured is not None
+                and self._frames_ready(runtime)
+                and self._poses_present()
+            )
 
         if self._wait_until(self._ready_timeout_s, ready):
             return None
         missing = []
         if not self._clock_seen:
             missing.append("/clock")
+        if self._measured is None:
+            missing.append("arm joint positions")
         if not self._frames_ready(runtime):
             missing.append("non-black camera frames " + ",".join(self._required_keys(runtime)))
         if not self._poses_present():
@@ -1143,7 +1164,10 @@ class VlaGazeboEval(Node):
         )
 
     def _required_keys(self, runtime: Mapping[str, Any]) -> list[str]:
-        keys = runtime.get("image_keys") or list(IMAGE_TOPICS)
+        keys = runtime.get("image_keys")
+        if not keys and self._arm_source != "rl_arm":
+            keys = list(IMAGE_TOPICS)
+        keys = keys or []
         return [str(key) for key in keys]
 
     def _frames_ready(self, runtime: Mapping[str, Any]) -> bool:
@@ -1185,7 +1209,7 @@ class VlaGazeboEval(Node):
             enabled = self._bool()
             enabled.data = True
             arm = self._string()
-            arm.data = "policy"
+            arm.data = self._arm_source
             mode = self._string()
             mode.data = "vla"
             self._task_pub.publish(task)
@@ -1196,7 +1220,7 @@ class VlaGazeboEval(Node):
         self._publish_for(0.5, publish)
         self._wait_until(
             3.0,
-            lambda: self._control_mode == "vla" and self._arm_mode == "policy",
+            lambda: self._control_mode == "vla" and self._arm_mode == self._arm_source,
         )
 
     def _return_to_teleop(self) -> tuple[str, bool | None]:
@@ -1439,7 +1463,7 @@ class VlaGazeboEval(Node):
     def _on_arm_out(self, msg: JointState) -> None:
         del msg
         with self._lock:
-            if self._control_mode == "vla" and self._arm_mode == "policy":
+            if self._control_mode == "vla" and self._arm_mode == self._arm_source:
                 self._policy_commands_forwarded += 1
 
     def _on_control_mode(self, msg: String) -> None:
