@@ -1,6 +1,6 @@
 # Programs OhhO View can start
 
-`robot.launch.py` runs `program_supervisor.py` (turn it off with `programs:=false`).
+`robot.launch.py` and `omnibot_pi.launch.py` run `program_supervisor.py` (turn it off with `programs:=false`).
 It starts and stops the launch files listed in
 [`config/programs.yaml`](../omnibot-ros2/omnibot_bringup/config/programs.yaml).
 
@@ -29,7 +29,7 @@ ros2 run omnibot_bringup program_supervisor.py --ros-args \
 
 ## Depth cloud preview
 
-`robot.launch.py` also runs `cloud_preview.py`. It publishes `/ohho/view/points`
+Both launches also run `cloud_preview.py`. It publishes `/ohho/view/points`
 (`sensor_msgs/PointCloud2`, xyz only, in `base_footprint`): at most 15000 points,
 twice a second. It reads `/camera/depth/points` only while something subscribes
 to the preview, so it costs nothing when the View page is not showing the cloud.
