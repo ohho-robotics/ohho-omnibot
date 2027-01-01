@@ -26,7 +26,8 @@ def pick_limit(worst: Sequence[float], allowed: float = 0.10) -> float:
     ordered = np.sort(np.asarray(worst, dtype=float))[::-1]
     if not len(ordered):
         raise ValueError("setting a limit needs good picks")
-    return float(np.clip(np.nextafter(ordered[int(allowed * len(ordered))], 2.0) + 1e-6, 0.01, 0.99))
+    # No upper cap: a cap would let more good picks through than allowed.
+    return max(float(ordered[int(allowed * len(ordered))]) + 1e-6, 0.01)
 
 
 def summary(tries: Sequence[dict[str, Any]], *, early: float = EARLY_S) -> dict[str, Any]:

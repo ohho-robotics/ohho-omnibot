@@ -165,7 +165,7 @@ def main() -> None:
     parser.add_argument("--train", nargs="+", type=Path, required=True)
     parser.add_argument("--limit", nargs="+", type=Path, default=[])
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--epochs", type=int, default=60)
+    parser.add_argument("--epochs", type=int, default=8)  # Longer memorised the training tries.
     parser.add_argument("--votes", type=int, default=5)
     parser.add_argument("--trained-on", default="simulation")
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
@@ -203,14 +203,15 @@ def main() -> None:
             limit_runs=measure.summary(judge(held, risk, limit)),
             two_seconds_ahead=foresight(models, ahead),
         )
+    (args.out / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf8")
+    print(json.dumps(report, indent=2))
+    if args.limit:
         export(
             Warner(eyes, scale, models),
             str(args.out / "warning.onnx"),
             limit=limit,
             trained_on=args.trained_on,
         )
-    (args.out / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf8")
-    print(json.dumps(report, indent=2))
 
 
 if __name__ == "__main__":

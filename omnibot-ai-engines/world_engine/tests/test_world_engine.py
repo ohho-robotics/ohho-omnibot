@@ -20,6 +20,7 @@ def test_limit_lets_few_good_picks_warn():
     limit = measure.pick_limit(worst)
     assert sum(worst >= limit) == 2
     assert measure.pick_limit([0.3]) > 0.3
+    assert measure.pick_limit([0.995]) > 0.995  # An upper cap would let it through.
 
 
 def test_summary_counts_only_early_warnings_as_caught():
