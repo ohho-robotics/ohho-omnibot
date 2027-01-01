@@ -123,3 +123,11 @@ def test_the_planned_places_leave_room_in_front_of_the_stands():
         assert (spot["x"], spot["y"]) == (
             steps[work]["object"]["x"], steps[work]["object"]["y"],
         )
+
+
+def test_pick_warning_is_shown_only_while_a_model_watches():
+    heard = {"loaded": True, "active": True, "warning": True, "risk": 0.8, "limit": 0.6}
+    assert checks.pick_warning(heard)["warning"] is True
+    assert checks.pick_warning({**heard, "active": False}) is None
+    assert checks.pick_warning({**heard, "loaded": False}) is None
+    assert checks.pick_warning(None) is None

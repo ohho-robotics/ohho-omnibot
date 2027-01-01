@@ -7,6 +7,7 @@ Canonical names for code, launch files, and docs. **Do not** use legacy `smolvla
 | Role | Package | Executable | Node name | Notes |
 |------|---------|------------|-----------|--------|
 | LeRobot visuomotor inference | `omnibot_lerobot` | `policy_node` | `policy_node` | Multi-backend via `model_type` |
+| Pick warning (world model) | `omnibot_lerobot` | `pick_warning_node` | `pick_warning_node` | Publishes `/policy/warning`. Moves nothing |
 | OpenVLA base policy | `omnibot_vla` | `vla_node` | `vla_node` | Publishes `/cmd_vel/vla` |
 | Arm command mux | `omnibot_rl` | `arm_cmd_mux` | `arm_cmd_mux` | Modes below |
 | Base command mux | `omnibot_hybrid` | `cmd_vel_mux` | `cmd_vel_mux` | `/control_mode` gating |

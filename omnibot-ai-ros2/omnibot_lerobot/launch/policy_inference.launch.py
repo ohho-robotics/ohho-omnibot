@@ -22,8 +22,9 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.conditions import IfCondition
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 
 def generate_launch_description():
@@ -37,6 +38,7 @@ def generate_launch_description():
     device = LaunchConfiguration("device")
     serve_url = LaunchConfiguration("serve_url")
     include_arm_mux = LaunchConfiguration("include_arm_mux")
+    warning_model = LaunchConfiguration("warning_model")
 
     policy_node = Node(
         package="omnibot_lerobot",
@@ -68,8 +70,23 @@ def generate_launch_description():
         condition=IfCondition(include_arm_mux),
     )
 
+    # Only watches and publishes /policy/warning. It moves nothing.
+    pick_warning_node = Node(
+        package="omnibot_lerobot",
+        executable="pick_warning_node",
+        name="pick_warning_node",
+        output="screen",
+        parameters=[{"model_path": ParameterValue(warning_model, value_type=str)}],
+        condition=IfCondition(PythonExpression(["'", warning_model, "' != ''"])),
+    )
+
     return LaunchDescription(
         [
+            DeclareLaunchArgument(
+                "warning_model",
+                default_value="",
+                description="World model (.onnx) that warns of a failing pick. Empty: off.",
+            ),
             DeclareLaunchArgument(
                 "model_type",
                 default_value="smolvla",
@@ -97,5 +114,6 @@ def generate_launch_description():
             ),
             policy_node,
             arm_cmd_mux_node,
+            pick_warning_node,
         ]
     )
