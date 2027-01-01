@@ -38,9 +38,12 @@ The service refuses while the stop is still asserted.
 Caps are the OmniBot ceilings in ``teleop_gate`` (0.2 m/s, 1.0 rad/s). This
 node declares no speed, acceleration, or timeout parameter, so a client
 cannot raise them. The watchdogs use wall time (``use_sim_time`` true is
-rejected). A 5 ms thread wakes the 300 ms timeout even when subscription
-callbacks fill the executor, so the zero still lands inside 350 ms after
-Gazebo's 10-step odometry average.
+rejected). The 300 ms run from when a message was sent, not from when its
+callback ran, so commands left in a queue by a dead client do not restart them
+(QueueDelay in ``teleop_gate`` keeps a client's clock error out of this). A
+thread wakes at that deadline, and at least every 5 ms, even when subscription
+callbacks fill the executor. The zero is published before the trip is logged
+or written to the audit file.
 """
 
 from __future__ import annotations
@@ -72,11 +75,13 @@ from omnibot_hybrid.teleop_gate import (
     CMD_TIMEOUT_S,
     HARD_MAX_VX,
     HARD_MAX_WZ,
+    QueueDelay,
     TeleopGate,
     parameter_change_allowed,
 )
 
-# 300 ms timeout plus one tick stays inside the 350 ms stop budget.
+# 300 ms timeout plus one tick stays inside the 350 ms stop budget. The
+# thread sleeps to the exact deadline when that is sooner than its tick.
 # The executor timer is the backup. The thread below is what wakes on time
 # when joint-state callbacks are queued in front of it.
 TICK_PERIOD_S = 0.01
@@ -109,7 +114,24 @@ class TeleopSafety(Node):
 
         self.add_on_set_parameters_callback(self._on_parameters)
 
-        self.create_subscription(Twist, "/cmd_vel/teleop_raw", self._twist_cb, 10)
+        # Two-argument callbacks: rclpy passes the message info with the time
+        # the message was sent. One QueueDelay per topic.
+        self._delays = {
+            topic: QueueDelay()
+            for topic in (
+                "/cmd_vel/teleop_raw",
+                "/ohho/heartbeat",
+                TOPIC_CONTROL_COMMAND,
+            )
+        }
+        self.create_subscription(
+            Twist,
+            "/cmd_vel/teleop_raw",
+            lambda msg, info: self._twist_cb(
+                msg, self._due_time("/cmd_vel/teleop_raw", info)
+            ),
+            10,
+        )
         self.create_subscription(
             JointState,
             "/arm/joint_commands/teleop_raw",
@@ -119,14 +141,28 @@ class TeleopSafety(Node):
         self.create_subscription(
             JointState, "/arm/joint_states", self._joint_state_cb, 10
         )
-        self.create_subscription(Empty, "/ohho/heartbeat", self._heartbeat_cb, 10)
+        self.create_subscription(
+            Empty,
+            "/ohho/heartbeat",
+            lambda msg, info: self._heartbeat_cb(
+                msg, self._due_time("/ohho/heartbeat", info)
+            ),
+            10,
+        )
         # In-repo publishers use the default volatile depth-10 QoS, which does
         # not replay the last Bool to this new subscription. Transient-local
         # here would not connect to those publishers. The gate starts latched.
         self.create_subscription(Bool, "/emergency_stop", self._estop_cb, 10)
 
         self.create_subscription(String, TOPIC_CONTROL_REQUEST, self._request_cb, 10)
-        self.create_subscription(String, TOPIC_CONTROL_COMMAND, self._command_cb, 10)
+        self.create_subscription(
+            String,
+            TOPIC_CONTROL_COMMAND,
+            lambda msg, info: self._command_cb(
+                msg, self._due_time(TOPIC_CONTROL_COMMAND, info)
+            ),
+            10,
+        )
 
         self._control_pub = self.create_publisher(
             String, TOPIC_CONTROL_STATE, _STATE_QOS
@@ -174,9 +210,20 @@ class TeleopSafety(Node):
                 )
         return SetParametersResult(successful=True)
 
-    def _twist_cb(self, msg: Twist) -> None:
+    def _due_time(self, topic, info) -> float:
+        """When this message should have been handled, on the gate's clock.
+
+        ``received_timestamp`` cannot be used: CycloneDDS sets it when the node
+        reads the message, after the wait in the queue.
+        """
+        delay = self._delays[topic]
+        return self._clock() - delay.waited(
+            info.get("source_timestamp"), time.time_ns(), time.monotonic()
+        )
+
+    def _twist_cb(self, msg: Twist, due=None) -> None:
         with self._apply_lock:
-            now = self._clock()
+            now = self._clock() if due is None else due
             if self._desk.held:
                 self._desk.note_twist(now)
                 self._refuse("/cmd_vel/teleop_raw ignored: someone is in control.")
@@ -187,6 +234,10 @@ class TeleopSafety(Node):
         """Apply one drive command from whoever may drive now."""
         if not self._desk.admit_twist(twist, now):
             # Still held down from before the change of holder.
+            twist = (0.0, 0.0, 0.0)
+        if self._clock() - now >= CMD_TIMEOUT_S:
+            # It waited in the queue for longer than the timeout.
+            self._refuse("Drive command ignored: it arrived too late.")
             twist = (0.0, 0.0, 0.0)
         self._apply_locked(self._gate.command_velocity(*twist, now))
 
@@ -214,9 +265,9 @@ class TeleopSafety(Node):
             self._gate.control_changed(event, self._desk.client or before)
         )
 
-    def _command_cb(self, msg: String) -> None:
+    def _command_cb(self, msg: String, due=None) -> None:
         with self._apply_lock:
-            now = self._clock()
+            now = self._clock() if due is None else due
             command = self._desk.command(msg.data, now)
             if not command.ok:
                 self._refuse(f"Control command ignored: {command.reason}.")
@@ -260,12 +311,13 @@ class TeleopSafety(Node):
         with self._apply_lock:
             self._gate.note_joint_state(list(msg.name), list(msg.position))
 
-    def _heartbeat_cb(self, _msg: Empty) -> None:
+    def _heartbeat_cb(self, _msg: Empty, due=None) -> None:
         with self._apply_lock:
             if self._desk.held:
                 # Only the holder's own commands keep hand driving alive.
                 return
-            self._apply_locked(self._gate.heartbeat(self._clock()))
+            now = self._clock() if due is None else due
+            self._apply_locked(self._gate.heartbeat(now))
 
     def _estop_cb(self, msg: Bool) -> None:
         with self._apply_lock:
@@ -280,8 +332,13 @@ class TeleopSafety(Node):
         return response
 
     def _watchdog_loop(self) -> None:
-        while not self._watchdog_stop.wait(WATCHDOG_TICK_S):
+        while not self._watchdog_stop.wait(self._next_wait()):
             self._tick()
+
+    def _next_wait(self) -> float:
+        """Sleep one tick, or less when the timeout runs out before that."""
+        due = self._gate.seconds_to_trip(self._clock())
+        return WATCHDOG_TICK_S if due is None else min(due, WATCHDOG_TICK_S)
 
     def destroy_node(self):
         if self._watchdog_stop is not None:
@@ -295,15 +352,18 @@ class TeleopSafety(Node):
             before = self._desk.client
             if self._desk.tick(self._clock()):
                 self._control_changed_locked("holder went silent; control is free", before)
-            self._apply_locked(self._gate.tick(self._clock()))
+            self._apply_locked(self._gate.tick(self._clock(), defer_audit=True))
 
     def _apply_locked(self, outcome) -> None:
-        if outcome.log:
-            self.get_logger().warn(outcome.log)
+        # The twist goes first. Logging and the audit file can block.
         if outcome.twist is not None:
             self._publish_twist(*outcome.twist)
         if outcome.joints:
             self._publish_joints(outcome.joints)
+        if outcome.record is not None:
+            outcome.record()
+        if outcome.log:
+            self.get_logger().warn(outcome.log)
         self._publish_state()
         self._publish_control()
 

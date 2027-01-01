@@ -125,7 +125,7 @@ def generate_launch_description():
                 name="arm_driver_node",
                 output="screen",
                 condition=IfCondition(LaunchConfiguration("arm")),
-                parameters=[arm_params],
+                parameters=[arm_params, {"simulate": True}],
                 remappings=[
                     ("/arm/joint_states", "/joint_states"),
                     # Allow SmolVLA to reach arm_driver directly in Isaac Sim
@@ -141,7 +141,7 @@ def generate_launch_description():
     # ── 3. BEV stitcher ──────────────────────────────────────────────────────
     bev_stitcher = Node(
         package="omnibot_lerobot",
-        executable="bev_stitcher_node.py",
+        executable="bev_stitcher_node",
         name="bev_stitcher_node",
         output="screen",
         condition=IfCondition(LaunchConfiguration("bev")),

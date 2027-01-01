@@ -24,6 +24,8 @@ from omnibot_rl.stop_latch import StopLatch
 
 DEFAULT_CONTROL_MODE = "teleop"
 VALID_CONTROL_MODES = ("nav2", "vla", "teleop", "rl_nav")
+# The Xbox controller drives the base only. The arm is in teleop meanwhile.
+XBOX_CONTROL_MODE = "xbox"
 AUTONOMOUS_CONTROL_MODES = ("nav2", "vla", "rl_nav")
 # Selectable with /arm/cmd_mode. Teleop is selected by /control_mode only.
 ARM_SOURCES = ("policy", "rl_arm")
@@ -76,6 +78,8 @@ def normalize_control_mode(raw):
     if not isinstance(raw, str):
         return None
     mode = raw.strip().lower()
+    if mode == XBOX_CONTROL_MODE:
+        return DEFAULT_CONTROL_MODE
     if mode not in _VALID_CONTROL:
         return None
     return mode

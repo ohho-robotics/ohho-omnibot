@@ -26,7 +26,8 @@ What this starts (in order):
   │                          velocity_smoother, lifecycle_manager             │
   ├─ CONTROL ROUTING ───────────────────────────────────────────────────────┤
   │  teleop_safety           raw teleop → caps, watchdog, latched e-stop    │
-  │  cmd_vel_mux             routes nav2/vla/teleop/rl_nav → motors           │
+  │  cmd_vel_mux             routes nav2/vla/teleop/rl_nav/xbox → motors      │
+  │  joy_node, xbox_drive    Xbox controller, used in mode "xbox"             │
   │  arm_cmd_mux             routes teleop/policy/rl_arm → arm driver         │
   │  mission_planner         parses /mission/command → Nav2 + VLA goals       │
   ├─ CONNECTIVITY ──────────────────────────────────────────────────────────┤
@@ -40,38 +41,38 @@ DDS (same RMW on the Pi, the workstation, and the sim containers):
     This launch sets that environment on every child process.
 
 Usage:
-    ros2 launch omnibot_bringup master/omnibot_pi.launch.py
+    ros2 launch omnibot_bringup omnibot_pi.launch.py
 
 Quest VR is a separate one-command profile. It does not start SLAM or Nav2,
 and it does not publish rosbridge on every interface:
     ros2 launch omnibot_bringup robot_vr.launch.py
 
 Skip depth camera (save ~70% CPU):
-    ros2 launch omnibot_bringup master/omnibot_pi.launch.py depth_camera:=false
+    ros2 launch omnibot_bringup omnibot_pi.launch.py depth_camera:=false
 
 Skip SLAM (cameras + drive only):
-    ros2 launch omnibot_bringup master/omnibot_pi.launch.py slam:=false
+    ros2 launch omnibot_bringup omnibot_pi.launch.py slam:=false
 
 Skip Nav2 (drive + SLAM, no autonomous navigation):
-    ros2 launch omnibot_bringup master/omnibot_pi.launch.py nav2:=false
+    ros2 launch omnibot_bringup omnibot_pi.launch.py nav2:=false
 
 Object perception is off by default. omnibot_perception is not in this
 repository; the node is skipped with one warning naming that package:
-    ros2 launch omnibot_bringup master/omnibot_pi.launch.py ai_perception:=false
+    ros2 launch omnibot_bringup omnibot_pi.launch.py ai_perception:=false
 
 Start it only when omnibot_perception is installed:
-    ros2 launch omnibot_bringup master/omnibot_pi.launch.py ai_perception:=true
+    ros2 launch omnibot_bringup omnibot_pi.launch.py ai_perception:=true
 
 Headless (no foxglove/web_video):
-    ros2 launch omnibot_bringup master/omnibot_pi.launch.py \
+    ros2 launch omnibot_bringup omnibot_pi.launch.py \
         foxglove:=false web_video:=false
 
 Insecure opt-out (prints a warning; rosbridge, foxglove, and video listen
 on every interface with no token):
-    ros2 launch omnibot_bringup master/omnibot_pi.launch.py gateway:=false
+    ros2 launch omnibot_bringup omnibot_pi.launch.py gateway:=false
 
 Pair with workstation:
-    ros2 launch omnibot_bringup master/omnibot_workstation.launch.py  ← GPU PC
+    ros2 launch omnibot_bringup omnibot_workstation.launch.py  ← GPU PC
 """
 
 import os
@@ -87,7 +88,7 @@ from launch.actions import (
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration
-from launch_ros.actions import Node
+from launch_ros.actions import LifecycleNode, Node
 from launch_ros.descriptions import ParameterValue
 from omnibot_hybrid.optional_package import PackageAvailable, optional_include_launch
 
@@ -163,7 +164,15 @@ def generate_launch_description():
     declare_slam = DeclareLaunchArgument(
         "slam",
         default_value="true",
-        description="Start SLAM stack (slam_toolbox + rtabmap + octomap)",
+        description="Start 2-D mapping (slam_toolbox)",
+    )
+    declare_slam3d = DeclareLaunchArgument(
+        "slam3d",
+        default_value=LaunchConfiguration("slam"),
+        description=(
+            "Start 3-D mapping (rtabmap + octomap). Follows slam unless set. "
+            "slam3d:=false keeps the 2-D map and frees the Pi's CPU."
+        ),
     )
     declare_rtabmap_args = DeclareLaunchArgument(
         "rtabmap_args",
@@ -224,6 +233,19 @@ def generate_launch_description():
         ),
     )
 
+    # Serial ports
+    declare_xbox = DeclareLaunchArgument(
+        "xbox",
+        default_value="true",
+        description="Read an Xbox controller paired with the Pi (mode xbox)",
+    )
+    declare_base_port = DeclareLaunchArgument(
+        "base_port", default_value="/dev/ttyUSB0", description="Yahboom board"
+    )
+    declare_arm_port = DeclareLaunchArgument(
+        "arm_port", default_value="/dev/ttyACM0", description="SO-101 arm bus"
+    )
+
     # Camera device paths
     declare_cam_front = DeclareLaunchArgument("cam_front", default_value="/dev/video2")
     declare_cam_rear = DeclareLaunchArgument("cam_rear", default_value="/dev/video10")
@@ -248,7 +270,7 @@ def generate_launch_description():
         output="screen",
         parameters=[
             {
-                "serial_port": "/dev/ttyUSB0",
+                "serial_port": LaunchConfiguration("base_port"),
                 "baud_rate": 115200,
                 "wheel_radius": 0.04,
                 "wheel_separation_width": 0.215,
@@ -257,6 +279,8 @@ def generate_launch_description():
                 "publish_tf": False,
                 # Android app subscribes /diagnostics — publish driver health
                 "publish_diagnostics": True,
+                # The controller goes through cmd_vel_mux (xbox_drive below).
+                "joy_drives": False,
             }
         ],
         remappings=[("cmd_vel", "/cmd_vel/out")],
@@ -292,7 +316,7 @@ def generate_launch_description():
         condition=IfCondition(LaunchConfiguration("arm")),
         parameters=[
             {
-                "follower_port": "/dev/ttyACM0",
+                "follower_port": LaunchConfiguration("arm_port"),
                 "baudrate": 1000000,
                 "publish_rate": 100.0,
                 "calibration_file": LaunchConfiguration("calibration_file"),
@@ -321,7 +345,7 @@ def generate_launch_description():
                 **_cam_params,
                 "video_device": LaunchConfiguration("cam_front"),
                 "camera_name": "front",
-                "camera_frame_id": "camera_front_optical_frame",
+                "frame_id": "front_camera_optical_frame",
             }
         ],
     )
@@ -336,7 +360,7 @@ def generate_launch_description():
                 **_cam_params,
                 "video_device": LaunchConfiguration("cam_rear"),
                 "camera_name": "rear",
-                "camera_frame_id": "camera_rear_optical_frame",
+                "frame_id": "rear_camera_optical_frame",
             }
         ],
     )
@@ -351,7 +375,7 @@ def generate_launch_description():
                 **_cam_params,
                 "video_device": LaunchConfiguration("cam_left"),
                 "camera_name": "left",
-                "camera_frame_id": "camera_left_optical_frame",
+                "frame_id": "left_camera_optical_frame",
             }
         ],
     )
@@ -366,7 +390,7 @@ def generate_launch_description():
                 **_cam_params,
                 "video_device": LaunchConfiguration("cam_right"),
                 "camera_name": "right",
-                "camera_frame_id": "camera_right_optical_frame",
+                "frame_id": "right_camera_optical_frame",
             }
         ],
     )
@@ -381,7 +405,7 @@ def generate_launch_description():
                 **_cam_params,
                 "video_device": LaunchConfiguration("cam_wrist"),
                 "camera_name": "wrist",
-                "camera_frame_id": "camera_wrist_optical_frame",
+                "frame_id": "camera_wrist_optical_frame",
             }
         ],
     )
@@ -447,7 +471,7 @@ def generate_launch_description():
     # ── 7. BEV stitcher ───────────────────────────────────────────────────────
     bev_stitcher = Node(
         package="omnibot_lerobot",
-        executable="bev_stitcher_node.py",
+        executable="bev_stitcher_node",
         name="bev_stitcher_node",
         output="screen",
     )
@@ -463,10 +487,15 @@ def generate_launch_description():
     )
 
     # ── 9. SLAM toolbox (2-D) ─────────────────────────────────────────────────
-    slam_toolbox = Node(
+    # A lifecycle node on Jazzy: without autostart it never publishes /map.
+    # Do not include slam_toolbox.launch.py here. Its params_file argument
+    # would leak into the Nav2 launch below and replace nav2_params.yaml.
+    slam_toolbox = LifecycleNode(
         package="slam_toolbox",
         executable="async_slam_toolbox_node",
         name="slam_toolbox",
+        namespace="",
+        autostart=True,
         output="screen",
         condition=IfCondition(LaunchConfiguration("slam")),
         parameters=[slam_params, {"use_sim_time": False}],
@@ -478,7 +507,7 @@ def generate_launch_description():
         executable="rtabmap",
         name="rtabmap",
         output="screen",
-        condition=IfCondition(LaunchConfiguration("slam")),
+        condition=IfCondition(LaunchConfiguration("slam3d")),
         parameters=[rtabmap_params, {"use_sim_time": False}],
         remappings=[
             ("rgb/image", "/camera/color/image_raw"),
@@ -497,7 +526,7 @@ def generate_launch_description():
         executable="octomap_server_node",
         name="octomap_server",
         output="screen",
-        condition=IfCondition(LaunchConfiguration("slam")),
+        condition=IfCondition(LaunchConfiguration("slam3d")),
         parameters=[octomap_params, {"use_sim_time": False}],
         remappings=[("cloud_in", "/rtabmap/cloud_map")],
     )
@@ -531,6 +560,23 @@ def generate_launch_description():
         name="cmd_vel_mux",
         output="screen",
         parameters=[{"default_mode": "nav2"}],
+    )
+
+    # The controller drives only while the mode is "xbox", so this can stay on.
+    joy_node = Node(
+        package="joy",
+        executable="joy_node",
+        name="joy_node",
+        output="screen",
+        condition=IfCondition(LaunchConfiguration("xbox")),
+        parameters=[{"deadzone": 0.1, "autorepeat_rate": 20.0}],
+    )
+    xbox_drive = Node(
+        package="omnibot_driver",
+        executable="xbox_drive.py",
+        name="xbox_drive",
+        output="screen",
+        condition=IfCondition(LaunchConfiguration("xbox")),
     )
 
     # ── 15. arm_cmd_mux ───────────────────────────────────────────────────────
@@ -581,6 +627,7 @@ def generate_launch_description():
             declare_depth_camera,
             declare_ai_perception,
             declare_slam,
+            declare_slam3d,
             declare_rtabmap_args,
             declare_nav2,
             declare_arm,
@@ -590,6 +637,9 @@ def generate_launch_description():
             declare_web_video,
             declare_rosbridge,
             declare_gateway,
+            declare_xbox,
+            declare_base_port,
+            declare_arm_port,
             declare_cam_front,
             declare_cam_rear,
             declare_cam_left,
@@ -622,6 +672,8 @@ def generate_launch_description():
             # Control routing
             teleop_safety,
             cmd_vel_mux,
+            joy_node,
+            xbox_drive,
             arm_cmd_mux,
             mission_planner,
             # Connectivity (delayed to let DDS settle). OHH-196 gateway.

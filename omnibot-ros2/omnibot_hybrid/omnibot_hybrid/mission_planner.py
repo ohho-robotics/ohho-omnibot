@@ -65,6 +65,7 @@ from omnibot_hybrid.control_grant import (
     parse_grant,
 )
 from omnibot_hybrid.stop_latch import TOPIC_SAFETY_STATE, StopLatch
+from omnibot_hybrid.stream_gate import HAND_MODES
 
 import rclpy
 from rclpy.action import ActionClient
@@ -141,6 +142,8 @@ class MissionPlanner(Node):
         # The Autonomy manager (omnibot_autonomy) shares /mission/command and
         # /mission/cancel. While it runs a task this node leaves the robot alone.
         self._autonomy_active = False
+        # Last /control_mode/active, to see a person take over from autonomy.
+        self._by_hand = True
         self._nav_goal_handle = None
         # Bumped when a Nav2 goal is sent or dropped, so a late response or
         # result from a dropped goal cannot start the next phase.
@@ -202,6 +205,14 @@ class MissionPlanner(Node):
             String,
             TOPIC_CONTROL_GRANT,
             self._on_grant,
+            10,
+            callback_group=self._cb_group,
+        )
+
+        self.create_subscription(
+            String,
+            "/control_mode/active",
+            self._on_active_mode,
             10,
             callback_group=self._cb_group,
         )
@@ -385,6 +396,23 @@ class MissionPlanner(Node):
         # A stopped robot stays in teleop until a person selects a mode.
         self._set_mode("teleop" if self._stop.latched else "nav2")
         self._set_arm_mode("policy")  # return arm control to SmolVLA
+        self._publish_status()
+
+    def _on_active_mode(self, msg: String) -> None:
+        """A person who takes over ends the mission, so it cannot resume later."""
+        was, self._by_hand = self._by_hand, msg.data in HAND_MODES
+        # Only the change counts: the old hand mode is still reported for a
+        # moment after a mission starts.
+        if was or not self._by_hand or self._autonomy_has_robot():
+            return
+        self._cancel_nav2_goal()
+        if self._nav_cancel_client.service_is_ready():
+            self._nav_cancel_client.call_async(CancelGoal.Request())
+        if self._mission is None:
+            return
+        self.get_logger().warn(f'Mission ended: a person selected "{msg.data}".')
+        self._clear_mission()
+        self._policy_enable_pub.publish(Bool(data=False))
         self._publish_status()
 
     def _on_estop(self, msg: Bool) -> None:

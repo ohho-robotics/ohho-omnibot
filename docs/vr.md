@@ -29,8 +29,9 @@ On the robot, `yahboom_driver` reads `/cmd_vel/out` the same way. `teleop_safety
 | `/cmd_vel` | `geometry_msgs/Twist` | Nav2 `velocity_smoother` | `cmd_vel_mux` | mode `nav2` |
 | `/cmd_vel/vla` | `geometry_msgs/Twist` | VLA node | `cmd_vel_mux` | mode `vla` |
 | `/cmd_vel/rl` | `geometry_msgs/Twist` | RL nav | `cmd_vel_mux` | mode `rl_nav` |
+| `/cmd_vel/xbox` | `geometry_msgs/Twist` | `xbox_drive` | `cmd_vel_mux` | mode `xbox` |
 | `/cmd_vel/out` | `geometry_msgs/Twist` | `cmd_vel_mux` | robot driver; Gazebo via the VR bridge | the selected source |
-| `/control_mode` | `std_msgs/String` | client or mission planner | both muxes | `teleop`, `nav2`, `vla`, `rl_nav` |
+| `/control_mode` | `std_msgs/String` | client or mission planner | both muxes | `teleop`, `xbox`, `nav2`, `vla`, `rl_nav` |
 | `/control_mode/active` | `std_msgs/String` | `cmd_vel_mux` | clients | the base mode in effect |
 | `/arm/joint_commands/policy` | `sensor_msgs/JointState` | `policy_node` | `arm_cmd_mux` | `vla` or `nav2`, arm source `policy`, e-stop clear |
 | `/arm/joint_commands` | `sensor_msgs/JointState` | deprecated alias of the policy input | `arm_cmd_mux` | same gate as the policy topic |
@@ -38,7 +39,7 @@ On the robot, `yahboom_driver` reads `/cmd_vel/out` the same way. `teleop_safety
 | `/arm/joint_commands/out` | `sensor_msgs/JointState` | `arm_cmd_mux` | arm driver | the selected arm source |
 | `/arm/cmd_mode` | `std_msgs/String` | client | `arm_cmd_mux` | `policy` or `rl_arm` after leaving teleop |
 | `/arm/cmd_mode/active` | `std_msgs/String` | `arm_cmd_mux` | clients | arm source preference |
-| `/base/control_mode` | `std_msgs/String` | client | `cmd_vel_mux` | base mode only: `teleop`, `nav2`, `vla`, `rl_nav`, `hold` |
+| `/base/control_mode` | `std_msgs/String` | client | `cmd_vel_mux` | base mode only: `teleop`, `xbox`, `nav2`, `vla`, `rl_nav`, `hold` |
 | `/arm/control_mode` | `std_msgs/String` | client | `arm_cmd_mux` | arm mode only: `teleop`, `policy`, `rl_arm`, `moveit`, `hold` |
 | `/arm/control_mode/active` | `std_msgs/String` | `arm_cmd_mux` | clients | the arm mode in effect |
 | `/arm/activity` | `std_msgs/String` | `arm_cmd_mux` | `cmd_vel_mux` | JSON: arm mode, working, in carry pose |
@@ -74,6 +75,8 @@ Publishing `/cmd_vel/teleop` moves the simulated base only in teleop. Publishing
 |---|---|---|
 | 9090 | `rosbridge_websocket` | `rosbridge_address`. `sim.launch.py` and `sim_teleop.launch.py` default to `127.0.0.1`. `sim_vr.launch.py` defaults to `0.0.0.0` for the GPU container; the compose file publishes that port on `127.0.0.1` only. |
 | 8080 | `web_video_server` | the same address |
+
+The `rosapi` node starts with rosbridge and opens no port of its own. See [reference.md](reference.md) for what its parameter services allow.
 
 MJPEG for the Quest view:
 

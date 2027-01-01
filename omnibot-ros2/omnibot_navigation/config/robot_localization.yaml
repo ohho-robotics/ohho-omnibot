@@ -5,7 +5,10 @@ ekf_filter_node:
     publish_tf: true
     map_frame: map
     odom_frame: odom
-    base_link_frame: base_link
+    # The URDF root. base_link already has base_footprint as its parent, and a
+    # frame has one parent: publishing odom->base_link cuts base_footprint off
+    # and slam_toolbox (base_frame: base_footprint) never gets a pose.
+    base_link_frame: base_footprint
     world_frame: odom
     odom0: /odom
     # Wheel odometry: fuse VELOCITIES ONLY (vx, vy, vyaw).

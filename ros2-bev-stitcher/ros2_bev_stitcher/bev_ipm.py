@@ -65,7 +65,8 @@ def camera_rotation(yaw: float, pitch: float, roll: float) -> np.ndarray:
     pitch : float
         Vertical angle from horizontal.  Positive = looking down, 0 = horizontal.
     roll : float
-        Twist about the optical axis.  0 = camera "right" is horizontal.
+        Twist about the optical axis.  0 = camera "right" is horizontal,
+        positive = camera "right" tips toward the ground.
 
     Returns
     -------
@@ -89,8 +90,54 @@ def camera_rotation(yaw: float, pitch: float, roll: float) -> np.ndarray:
     # Down direction (camera Y) = optical_axis × right
     u = np.cross(d, r_raw)
 
-    R = np.vstack([r_raw, u, d])
+    # Twist right/down about the optical axis
+    cr, sr = np.cos(roll), np.sin(roll)
+    R = np.vstack([cr * r_raw + sr * u, -sr * r_raw + cr * u, d])
     return R  # type: ignore[no-any-return]
+
+
+def camera_angles_from_quaternion(
+    x: float, y: float, z: float, w: float
+) -> Tuple[float, float, float]:
+    """
+    Convert a camera *optical frame* orientation to :func:`camera_rotation` angles.
+
+    The quaternion is what TF returns for ``lookup_transform(base, optical)``:
+    it rotates vectors from the optical frame (X right, Y down, Z forward) into
+    the base frame (X forward, Y left, Z up).
+
+    These are not the standard roll/pitch/yaw of the quaternion. A level,
+    forward-facing camera has an optical-frame RPY of (-pi/2, 0, -pi/2), but
+    its :func:`camera_rotation` angles are (0, 0, 0).
+
+    Returns
+    -------
+    (yaw, pitch, roll) : tuple of float
+        Radians, such that ``camera_rotation(yaw, pitch, roll)`` is the
+        base→optical rotation. Looking straight up or down, yaw and roll turn
+        about the same axis, so roll is reported as 0.
+    """
+    q = np.array([x, y, z, w], dtype=np.float64)
+    norm = np.linalg.norm(q)
+    if not np.isfinite(norm) or norm < 1e-9:
+        raise ValueError(f"invalid quaternion: {[x, y, z, w]}")
+    x, y, z, w = q / norm
+
+    # Optical-frame axes expressed in the base frame
+    right = np.array([1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w)])
+    optical = np.array(
+        [2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)]
+    )
+
+    horizontal = np.hypot(optical[0], optical[1])
+    pitch = np.arctan2(-optical[2], horizontal)
+    if horizontal < 1e-6:
+        return float(np.arctan2(right[0], -right[1])), float(pitch), 0.0
+
+    yaw = np.arctan2(optical[1], optical[0])
+    level = camera_rotation(yaw, pitch, 0.0)
+    roll = np.arctan2(right @ level[1], right @ level[0])
+    return float(yaw), float(pitch), float(roll)
 
 
 def compute_ipm_homography(
@@ -175,6 +222,38 @@ def compute_ipm_homography(
     )
 
     return H_w2c @ H_i2w  # type: ignore[no-any-return]
+
+
+def in_front_of_camera_mask(homography: np.ndarray, canvas_size: int) -> np.ndarray:
+    """
+    Canvas pixels whose ground point is in front of the camera.
+
+    A homography also maps image pixels above the horizon onto the ground
+    plane, but behind the camera. Those canvas pixels must not be drawn.
+
+    Parameters
+    ----------
+    homography : (3,3) ndarray
+        Image → canvas homography. Its scale and sign do not matter, so
+        matrices from ``cv2.findHomography`` work as well as IPM ones.
+    canvas_size : int
+        Side length of the square BEV canvas in pixels.
+
+    Returns
+    -------
+    mask : (canvas_size, canvas_size) bool ndarray
+        Indexed ``[y, x]``; True where the ground is in front of the camera.
+
+    Notes
+    -----
+    Assumes the camera is above the ground and the canvas shows the ground from
+    above, not mirrored. Camera depth is then a positive multiple of
+    ``cross(H[:, 0], H[:, 1]) . (x, y, 1)``: the last row of H^-1 times |det H|.
+    """
+    H = np.asarray(homography, dtype=np.float64)
+    a, b, c = np.cross(H[:, 0], H[:, 1])
+    px = np.arange(canvas_size, dtype=np.float64)
+    return (a * px[np.newaxis, :] + b * px[:, np.newaxis] + c) > 0.0
 
 
 # ---------------------------------------------------------------------------
@@ -412,9 +491,9 @@ def main(args=None) -> None:
         nargs="*",
         default=None,
         help=(
-            "Per-camera orientations (RPY radians): "
-            "name:r:p:y ... "
-            "(e.g. front:0:0.35:0 left:0:0.35:1.57)"
+            "Per-camera orientations (radians): "
+            "name:yaw:pitch:roll ... "
+            "(e.g. front:0:0.35:0 left:1.57:0.35:0)"
         ),
     )
     parser.add_argument(
@@ -473,13 +552,13 @@ def main(args=None) -> None:
         for entry in parsed.orientations:
             parts = entry.split(":")
             if len(parts) == 4:
-                name, r, p, y = parts
+                name, yaw, pitch, roll = parts
                 node.set_parameters(
                     [
                         Parameter(
                             f"{name}.orientation_rpy",
                             Parameter.Type.DOUBLE_ARRAY,
-                            value=[float(r), float(p), float(y)],
+                            value=[float(yaw), float(pitch), float(roll)],
                         )
                     ]
                 )

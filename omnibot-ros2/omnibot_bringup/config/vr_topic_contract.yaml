@@ -83,6 +83,10 @@ topics:
     type: geometry_msgs/Twist
     publisher: RL nav
     consumer: cmd_vel_mux
+  - name: /cmd_vel/xbox
+    type: geometry_msgs/Twist
+    publisher: xbox_drive
+    consumer: cmd_vel_mux
   - name: /cmd_vel/out
     type: geometry_msgs/Twist
     publisher: cmd_vel_mux

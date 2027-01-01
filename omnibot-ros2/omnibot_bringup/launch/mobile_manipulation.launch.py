@@ -2,7 +2,12 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, TimerAction
+from launch.actions import (
+    DeclareLaunchArgument,
+    IncludeLaunchDescription,
+    OpaqueFunction,
+    TimerAction,
+)
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration
@@ -123,21 +128,47 @@ def generate_launch_description():
     # 5. Arm driver (delayed 2 s to let base come up first).
     #    Subscribes to /arm/joint_commands/out (routed via arm_cmd_mux).
     # ------------------------------------------------------------------
-    arm_driver_node = Node(
+    def arm_driver(context):
+        overrides = {
+            "publish_diagnostics": True,
+            "calibration_file": LaunchConfiguration("calibration_file"),
+            "robot_id": LaunchConfiguration("robot_id"),
+        }
+        # Set only when asked, so teleop_mode in the yaml still applies.
+        if IfCondition(LaunchConfiguration("leader_follow")).evaluate(context):
+            overrides["teleop_mode"] = True
+        return [
+            Node(
+                package="omnibot_arm",
+                executable="arm_driver_node.py",
+                name="arm_driver_node",
+                output="screen",
+                parameters=[arm_params, overrides],
+            )
+        ]
+
+    arm_driver_delayed = TimerAction(
+        period=2.0, actions=[OpaqueFunction(function=arm_driver)]
+    )
+
+    # Leader arm → /arm/joint_commands/teleop_raw → teleop_safety →
+    # arm_cmd_mux. Off by default. See docs/leader-teleop.md.
+    leader_teleop_node = Node(
         package="omnibot_arm",
-        executable="arm_driver_node.py",
-        name="arm_driver_node",
+        executable="leader_teleop_node.py",
+        name="leader_teleop_node",
         output="screen",
+        condition=IfCondition(LaunchConfiguration("leader_follow")),
         parameters=[
             arm_params,
             {
-                "publish_diagnostics": True,
-                "calibration_file": LaunchConfiguration("calibration_file"),
-                "robot_id": LaunchConfiguration("robot_id"),
+                "enabled": True,
+                "publish_heartbeat": ParameterValue(
+                    LaunchConfiguration("leader_heartbeat"), value_type=bool
+                ),
             },
         ],
     )
-    arm_driver_delayed = TimerAction(period=2.0, actions=[arm_driver_node])
 
     # ------------------------------------------------------------------
     # 6. Arm Command Mux — /arm/joint_commands/teleop (VR / Android) forwards
@@ -174,7 +205,7 @@ def generate_launch_description():
                     "framerate": 30.0,
                     "pixel_format": "mjpeg2rgb",
                     "camera_name": f"{name}_camera",
-                    "camera_frame_id": f"{name}_camera_link",
+                    "frame_id": f"{name}_camera_optical_frame",
                 }
             ],
             remappings=[
@@ -204,7 +235,7 @@ def generate_launch_description():
                 "framerate": 30.0,
                 "pixel_format": "mjpeg2rgb",
                 "camera_name": "wrist_camera",
-                "camera_frame_id": "wrist_camera_link",
+                "frame_id": "wrist_camera_link",
             }
         ],
         remappings=[
@@ -267,27 +298,20 @@ def generate_launch_description():
     )
 
     # ------------------------------------------------------------------
-    # 11. ROSBridge WebSocket (Android app — ws://<pi>:<rosbridge port>)
+    # 11. ROSBridge + Foxglove through ohho-gateway (OHH-196).
+    #     Both bind 127.0.0.1; LAN clients use wss://<pi>:<gateway port>.
+    #     Opt out: gateway:=false (no authentication, prints a warning).
     # ------------------------------------------------------------------
-    rosbridge_node = Node(
-        package="rosbridge_server",
-        executable="rosbridge_websocket",
-        name="rosbridge_websocket",
-        output="screen",
-        parameters=[{"port": _PORTS.ROSBRIDGE}],
-        condition=IfCondition(use_rosbridge),
-    )
-
-    # ------------------------------------------------------------------
-    # 12. Foxglove bridge (browser monitoring — ws://<pi>:<foxglove port>)
-    # ------------------------------------------------------------------
-    foxglove_node = Node(
-        package="foxglove_bridge",
-        executable="foxglove_bridge",
-        name="foxglove_bridge",
-        output="screen",
-        parameters=[{"port": _PORTS.FOXGLOVE, "address": "0.0.0.0"}],
-        condition=IfCondition(use_foxglove),
+    ohho_gateway = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(pkg_bringup, "launch", "ohho_gateway.launch.py")
+        ),
+        launch_arguments={
+            "gateway": LaunchConfiguration("gateway"),
+            "start_rosbridge": use_rosbridge,
+            "start_foxglove": use_foxglove,
+            "start_web_video": "false",
+        }.items(),
     )
 
     return LaunchDescription(
@@ -295,12 +319,21 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "use_rosbridge",
                 default_value="true",
-                description=f"Start ROSBridge WebSocket server on port {_PORTS.ROSBRIDGE} for Android app",
+                description=f"Start rosbridge on port {_PORTS.ROSBRIDGE}. LAN clients use ohho-gateway.",
             ),
             DeclareLaunchArgument(
                 "use_foxglove",
                 default_value="true",
-                description=f"Start Foxglove bridge on port {_PORTS.FOXGLOVE} for browser monitoring",
+                description=f"Start Foxglove bridge on port {_PORTS.FOXGLOVE}. LAN clients use ohho-gateway.",
+            ),
+            DeclareLaunchArgument(
+                "gateway",
+                default_value="true",
+                description=(
+                    "Publish rosbridge and foxglove through ohho-gateway (TLS + "
+                    "bearer token). gateway:=false exposes them on 0.0.0.0 with "
+                    "no authentication."
+                ),
             ),
             DeclareLaunchArgument(
                 "calibration_file",
@@ -318,6 +351,22 @@ def generate_launch_description():
                     "OMNIBOT_ARM_ROBOT_ID."
                 ),
             ),
+            DeclareLaunchArgument(
+                "leader_follow",
+                default_value="false",
+                description=(
+                    "Read the leader arm and send its pose through teleop_safety."
+                ),
+            ),
+            DeclareLaunchArgument(
+                "leader_heartbeat",
+                default_value="false",
+                description=(
+                    "Also send /ohho/heartbeat while the leader is read. This "
+                    "arms base driving too. Only for sessions with no headset, "
+                    "phone or browser connected."
+                ),
+            ),
             # Base
             driver_node,
             teleop_safety,
@@ -326,6 +375,7 @@ def generate_launch_description():
             ekf,
             # Arm
             arm_driver_delayed,
+            leader_teleop_node,
             arm_cmd_mux_node,
             # Cameras
             front_camera_node,
@@ -336,7 +386,6 @@ def generate_launch_description():
             orbbec_camera_node,
             bev_stitcher_node,
             # Connectivity
-            rosbridge_node,
-            foxglove_node,
+            ohho_gateway,
         ]
     )

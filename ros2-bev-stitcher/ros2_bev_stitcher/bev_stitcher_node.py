@@ -30,7 +30,7 @@ calibration_mode (string, default 'auto')
     Homography source: 'checkerboard' | 'ipm' | 'auto'.
     - 'checkerboard': load from calibration_file .npz.
     - 'ipm': compute geometrically from camera pose + intrinsics params.
-    - 'auto': try IPM params first, then .npz file, then tiled fallback.
+    - 'auto': .npz file first, then IPM params, then tiled fallback.
 
 calibration_file (string, default '~/bev_calibration.npz')
     Path to .npz file with per-camera homography matrices.
@@ -41,8 +41,15 @@ IPM parameters (used when calibration_mode is 'ipm' or 'auto'):
     pixels_per_meter (float, default 80.0)  Pixels per world metre on canvas.
     ground_z        (float, default 0.0)    Ground plane height (m).
     <camera>.position        (float[3])  Camera position [x, y, z] in base_link.
-    <camera>.orientation_rpy (float[3])  Camera orientation [roll, pitch, yaw] rad.
+    <camera>.orientation_rpy (float[3])  Camera orientation [yaw, pitch, roll] rad,
+                                         see bev_ipm.camera_rotation().
     <camera>.fx, .fy, .cx, .cy (float)  Camera intrinsics.
+
+TF parameters (camera poses for the IPM modes; a saved .npz takes priority):
+    use_tf           (bool, default True)   Read camera poses from TF.
+    base_frame       (string, default 'base_link')
+    tf_frame_pattern (string, default '{name}_camera_optical_frame')
+        Must name optical frames (X right, Y down, Z forward).
 
 output_frame_id (string, default 'bev_frame')  TF frame for output header.
 """
@@ -55,6 +62,7 @@ from typing import Optional
 import numpy as np
 import rclpy
 from rclpy.node import Node
+from rclpy.parameter import Parameter
 from sensor_msgs.msg import Image
 from std_msgs.msg import Header
 
@@ -74,25 +82,35 @@ except ImportError:
 
 # Local IPM imports (optional — gracefully degrade if not available)
 try:
-    from ros2_bev_stitcher.bev_ipm import compute_ipm_homography, camera_rotation
+    from ros2_bev_stitcher.bev_ipm import (
+        camera_angles_from_quaternion,
+        camera_rotation,
+        compute_ipm_homography,
+        in_front_of_camera_mask,
+    )
 
     _IPM = True
 except ImportError:
+    camera_angles_from_quaternion = None  # type: ignore[assignment]
     compute_ipm_homography = None  # type: ignore[assignment]
     camera_rotation = None  # type: ignore[assignment]
+    in_front_of_camera_mask = None  # type: ignore[assignment]
     _IPM = False
 
 # TF2 lookup (optional)
 try:
-    from tf2_ros import Buffer, TransformListener
-    from tf2_ros.transformations import euler_from_quaternion
+    from tf2_ros import Buffer, TransformException, TransformListener
 
     _TF2 = True
 except ImportError:
     Buffer = None  # type: ignore[assignment]
     TransformListener = None  # type: ignore[assignment]
-    euler_from_quaternion = None  # type: ignore[assignment]
+    TransformException = None  # type: ignore[assignment]
     _TF2 = False
+
+# TF camera pose lookup: retry period, and attempts before warning (5 s)
+_TF_RETRY_S = 0.5
+_TF_WARN_ATTEMPTS = 10
 
 # Camera info (optional — for auto-intrinsics)
 try:
@@ -235,21 +253,6 @@ class BevStitcherNode(Node):
             self.declare_parameter(f"{name}.cx", _default_intrinsics["cx"])
             self.declare_parameter(f"{name}.cy", _default_intrinsics["cy"])
 
-        # ── TF2 auto-discovery ──────────────────────────────────────────────
-        self._tf_buffer = None
-        self._tf_listener = None
-        if self._use_tf and _TF2:
-            try:
-                self._tf_buffer = Buffer()
-                self._tf_listener = TransformListener(self._tf_buffer, self)
-                self._discover_poses_from_tf()
-            except Exception as exc:
-                self.get_logger().warn(
-                    f"TF2 auto-discovery failed ({exc}) — using param defaults."
-                )
-        elif self._use_tf and not _TF2:
-            self.get_logger().warn("use_tf=True but tf2_ros not available.")
-
         # ── Camera info auto-discovery ───────────────────────────────────────
         self._camera_intrinsics: dict[str, Optional[np.ndarray]] = {
             n: None for n in self._names
@@ -281,6 +284,7 @@ class BevStitcherNode(Node):
         self._bridge = CvBridge()
 
         # ── Homographies ─────────────────────────────────────────────────────
+        self._using_saved_cal = False
         self._homographies, self._calibrated = self._load_homographies()
         self._blend_weights = self._compute_blend_weights()
 
@@ -305,6 +309,18 @@ class BevStitcherNode(Node):
         # ── Timer ────────────────────────────────────────────────────────────
         self.create_timer(1.0 / self._hz, self._timer_cb)
 
+        # ── TF2 auto-discovery ───────────────────────────────────────────────
+        if self._use_tf and _TF2 and _IPM:
+            self._tf_pending = set(self._names)
+            self._tf_attempts = 0
+            self._tf_buffer = Buffer()
+            self._tf_listener = TransformListener(self._tf_buffer, self)
+            self._tf_timer = self.create_timer(
+                _TF_RETRY_S, self._discover_poses_from_tf
+            )
+        elif self._use_tf and not _TF2:
+            self.get_logger().warn("use_tf=True but tf2_ros not available.")
+
         if self._diag_enabled:
             from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
 
@@ -326,87 +342,69 @@ class BevStitcherNode(Node):
 
     def _discover_poses_from_tf(self) -> None:
         """
-        Look up camera transforms from TF and override per-camera params.
+        Copy camera poses from TF into the per-camera params, once per camera.
 
-        Waits briefly for transforms to become available.  If a transform
-        cannot be found, the parameter default is kept.
+        Runs on a timer: transforms only arrive while the node is spinning, so
+        waiting for them in ``__init__`` can never succeed. A camera whose
+        transform is missing keeps its param pose until the transform appears.
         """
-        if self._tf_buffer is None:
-            return
-
-        discovered = 0
-
-        for name in self._names:
+        found = []
+        for name in sorted(self._tf_pending):
             tf_frame = self._tf_pattern.replace("{name}", name)
             try:
                 t = self._tf_buffer.lookup_transform(
-                    self._base_frame,
-                    tf_frame,
-                    rclpy.time.Time(),
-                    timeout=rclpy.duration.Duration(seconds=2.0),
+                    self._base_frame, tf_frame, rclpy.time.Time()
                 )
-                pos = t.transform.translation
-                quat = t.transform.rotation
+            except TransformException:
+                continue  # not published yet — retry on the next tick
 
-                # Override position param
-                from rclpy.parameter import Parameter
+            pos = t.transform.translation
+            quat = t.transform.rotation
+            yaw, pitch, roll = camera_angles_from_quaternion(
+                quat.x, quat.y, quat.z, quat.w
+            )
+            self.set_parameters(
+                [
+                    Parameter(
+                        f"{name}.position",
+                        Parameter.Type.DOUBLE_ARRAY,
+                        value=[pos.x, pos.y, pos.z],
+                    ),
+                    Parameter(
+                        f"{name}.orientation_rpy",
+                        Parameter.Type.DOUBLE_ARRAY,
+                        value=[yaw, pitch, roll],
+                    ),
+                ]
+            )
+            found.append(name)
+            self.get_logger().info(
+                f"[{name}] TF pose of '{tf_frame}' in '{self._base_frame}': "
+                f"pos=({pos.x:.3f},{pos.y:.3f},{pos.z:.3f}) "
+                f"yaw/pitch/roll=({yaw:.3f},{pitch:.3f},{roll:.3f})"
+            )
 
-                self.set_parameters(
-                    [
-                        Parameter(
-                            f"{name}.position",
-                            Parameter.Type.DOUBLE_ARRAY,
-                            value=[pos.x, pos.y, pos.z],
-                        )
-                    ]
-                )
+        if found:
+            self._tf_pending.difference_update(found)
+            self._refresh_ipm_homographies("TF camera poses")
 
-                # Convert quaternion to yaw/pitch/roll for camera_rotation
-                if euler_from_quaternion is not None:
-                    e = euler_from_quaternion([quat.x, quat.y, quat.z, quat.w])
-                    # euler_from_quaternion returns (roll, pitch, yaw) in the
-                    # standard ROS convention.  We need (yaw, pitch, roll) for
-                    # camera_rotation.
-                    yaw, pitch, roll = float(e[2]), float(e[1]), float(e[0])
-                else:
-                    # Fallback: compute approximate RPY from quaternion
-                    import math
+        if not self._tf_pending:
+            self.get_logger().info(
+                f"TF auto-discovery: all {len(self._names)} cameras found."
+            )
+            self._tf_timer.cancel()
+            self._tf_listener.unregister()  # stop processing /tf
+            return
 
-                    qx, qy, qz, qw = quat.x, quat.y, quat.z, quat.w
-                    sinr = 2.0 * (qw * qx + qy * qz)
-                    cosr = 1.0 - 2.0 * (qx * qx + qy * qy)
-                    roll = math.atan2(sinr, cosr)
-                    sinp = 2.0 * (qw * qy - qz * qx)
-                    pitch = math.asin(np.clip(sinp, -1.0, 1.0))
-                    siny = 2.0 * (qw * qz + qx * qy)
-                    cosy = 1.0 - 2.0 * (qy * qy + qz * qz)
-                    yaw = math.atan2(siny, cosy)
-
-                self.set_parameters(
-                    [
-                        Parameter(
-                            f"{name}.orientation_rpy",
-                            Parameter.Type.DOUBLE_ARRAY,
-                            value=[yaw, pitch, roll],
-                        )
-                    ]
-                )
-
-                discovered += 1
-                self.get_logger().info(
-                    f"[{name}] TF pose from '{self._base_frame}' → "
-                    f"'{tf_frame}': pos=({pos.x:.3f},{pos.y:.3f},{pos.z:.3f}) "
-                    f"rpy=({yaw:.3f},{pitch:.3f},{roll:.3f})"
-                )
-            except Exception as exc:
-                self.get_logger().info(
-                    f"[{name}] TF lookup failed for '{tf_frame}' "
-                    f"({exc}) — keeping param default."
-                )
-
-        self.get_logger().info(
-            f"TF auto-discovery: {discovered}/{len(self._names)} cameras found."
-        )
+        self._tf_attempts += 1
+        if self._tf_attempts == _TF_WARN_ATTEMPTS:
+            missing = [
+                self._tf_pattern.replace("{name}", n) for n in sorted(self._tf_pending)
+            ]
+            self.get_logger().warn(
+                f"No transform from '{self._base_frame}' to {missing} yet — "
+                "using param poses for these cameras. Still looking."
+            )
 
     def _camera_info_cb(self, msg, name: str) -> None:
         """Store camera intrinsics from CameraInfo — one-shot per camera."""
@@ -419,8 +417,6 @@ class BevStitcherNode(Node):
             f"fx={K[0, 0]:.1f} fy={K[1, 1]:.1f} "
             f"cx={K[0, 2]:.1f} cy={K[1, 2]:.1f}"
         )
-        from rclpy.parameter import Parameter
-
         self.set_parameters(
             [
                 Parameter(f"{name}.fx", Parameter.Type.DOUBLE, value=float(K[0, 0])),
@@ -430,19 +426,24 @@ class BevStitcherNode(Node):
             ]
         )
 
-        # If in IPM/auto mode and all intrinsics are now available, refresh
-        if self._cal_mode in ("ipm", "auto") and _IPM:
-            if all(self._camera_intrinsics[n] is not None for n in self._names):
-                self._refresh_ipm_homographies()
+        if all(self._camera_intrinsics[n] is not None for n in self._names):
+            self._refresh_ipm_homographies("camera_info intrinsics")
 
-    def _refresh_ipm_homographies(self) -> None:
-        """Recompute IPM homographies and blend weights from current params."""
+    def _refresh_ipm_homographies(self, source: str) -> None:
+        """
+        Recompute IPM homographies and blend weights from current params.
+
+        Does nothing when a saved calibration is in use: it is more accurate
+        than geometry computed from nominal poses and intrinsics.
+        """
+        if not _IPM or self._using_saved_cal or self._cal_mode not in ("ipm", "auto"):
+            return
         Hs = self._compute_ipm_homographies_raw()
         if Hs:
             self._homographies = Hs
             self._blend_weights = self._compute_blend_weights()
             self._calibrated = True
-            self.get_logger().info("Homographies refreshed from camera_info intrinsics")
+            self.get_logger().info(f"Homographies refreshed from {source}")
 
     def _load_homographies(self):
         """
@@ -462,7 +463,7 @@ class BevStitcherNode(Node):
                 return _tiled_homographies(
                     self._names, self._canvas, self._src_w, self._src_h
                 ), False
-            return self._compute_ipm_homographies(), True
+            return self._compute_ipm_homographies()
 
         # Checkerboard mode: load from .npz file only
         if mode == "checkerboard":
@@ -505,6 +506,7 @@ class BevStitcherNode(Node):
             try:
                 data = np.load(self._cal_file)
                 Hs = {n: data[n] for n in self._names}
+                self._using_saved_cal = True
                 self.get_logger().info(f"Loaded BEV calibration from {self._cal_file}")
                 return Hs, True
             except Exception as exc:
@@ -570,6 +572,9 @@ class BevStitcherNode(Node):
         for name in self._names:
             H = self._homographies[name]
             w = cv2.warpPerspective(src_ones, H, (self._canvas, self._canvas))
+            # Zero weight also drops these pixels from the warped image.
+            if _IPM:
+                w[~in_front_of_camera_mask(H, self._canvas)] = 0.0
             weights[name] = w
         return weights
 

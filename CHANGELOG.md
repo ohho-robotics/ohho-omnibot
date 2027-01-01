@@ -6,8 +6,26 @@ All notable changes to the OmniBot VR profile are documented here.
 
 ### Added
 
+- Leader arm teleop through `teleop_safety` and `arm_cmd_mux` (`leader_follow:=true`). Off by default, and starts only once both arms match. Not tested on hardware. See [docs/leader-teleop.md](docs/leader-teleop.md).
 - OHH-446: sim-only Gazebo eval for SmolVLA and OpenVLA through `policy_node` (`vla_gazebo_eval.launch.py`, `vla_gazebo_eval`). Logs and the run instructions are in [docs/vla-gazebo-eval.md](docs/vla-gazebo-eval.md). The joint-delta guard, muxes, and e-stop are unchanged. This entry is not part of the VR profile tag below.
 - OHH-588: sim-only mixed task in Gazebo. One graph navigates to the kitchen, drives to the pick table, runs the VLA pick through the existing mux and `cube_in_bin` scorer, then returns to the desk waypoint. Per-subtask events go to `/ohho/mission/events`. A failure publishes `/ohho/mission/replan` and skips dependents. See [docs/sim-mixed-task.md](docs/sim-mixed-task.md).
+
+### Fixed
+
+- `arm_driver_node` works with LeRobot 0.3.3. A missing library or a failed bus connection is now an error instead of a silent switch to simulation. Set `simulate:=true` to run without an arm. Tested with a fake bus, not on hardware.
+- An arm command that leaves out a joint now holds that joint. It used to move towards 0. The Gazebo arm follows the same rule.
+- A failed servo read no longer publishes zeros as the arm's position.
+- `robot_with_joy.launch.py` and `bringup_with_xbox.launch.py` drive again. They started the ros2_control base, which does not read `/joy`.
+- The Pi launch starts from a fresh clone. The motor and arm driver scripts were not executable, so a `--symlink-install` build could not launch them.
+- 2-D mapping works from the Pi launch. slam_toolbox was never activated, and the EKF attached `odom` to `base_link` instead of the URDF root `base_footprint`. Checked in a container with simulated sensors, not on hardware.
+- Documented launch commands use the file name only. The old form with a `master/` folder in front does not work.
+
+### Added for the physical robot
+
+- Mode `xbox` on `/control_mode`. The Xbox controller goes through `cmd_vel_mux` on the Pi launch, so the tablet, Nav2 and the controller can be switched without a restart, and an idle controller no longer blocks the others. Checked in a container with a simulated controller and motor board, not on hardware.
+- A person who selects `teleop` or `xbox` ends the running mission and its Nav2 goal.
+- `scripts/setup_pi.sh`, `scripts/robot_env.sh` and [docs/pi-setup.md](docs/pi-setup.md). The setup patches the Astra driver so it builds on Jazzy.
+- `base_port`, `arm_port` and `slam3d` arguments on `omnibot_pi.launch.py`.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 

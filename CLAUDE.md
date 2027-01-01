@@ -12,7 +12,7 @@ Canonical names for code, launch files, and docs. **Do not** use legacy `smolvla
 | Base command mux | `omnibot_hybrid` | `cmd_vel_mux` | `cmd_vel_mux` | `/control_mode` gating |
 | Autonomy manager | `omnibot_autonomy` | `autonomy_manager` | `autonomy_manager` | Runs a task on base and arm, picks the method. See [docs/autonomy.md](docs/autonomy.md) |
 | MoveIt arm gate | `omnibot_rl` | `moveit_arm_gate` | `moveit_arm_gate` | MoveIt → `/arm/joint_commands/moveit` → arm mux |
-| BEV stitcher | `omnibot_lerobot` or `ros2_bev_stitcher` | `bev_stitcher_node` | `bev_stitcher_node` | Required for `policy_node` |
+| BEV stitcher | `omnibot_lerobot` | `bev_stitcher_node` | `bev_stitcher_node` | Required for `policy_node`. The standalone `ros2_bev_stitcher` package names both `bev_stitcher` |
 
 Launch flags: `use_policy` includes `policy_inference.launch.py` (see `hybrid_robot.launch.py`).
 
@@ -20,7 +20,7 @@ Launch flags: `use_policy` includes `policy_inference.launch.py` (see `hybrid_ro
 
 - **`model_type`** (parameter on `policy_node`): LeRobot registry name — `smolvla` (default), `act`, `diffusion`, `openvla`.
 - **`/arm/cmd_mode`** (arm mux): `policy` | `rl_arm` — selects `/arm/joint_commands` vs `/arm/joint_commands/rl`.
-- **`/control_mode`** (base + arm gate): `teleop` | `nav2` | `vla` | `rl_nav`. Sets both parts.
+- **`/control_mode`** (base + arm gate): `teleop` | `xbox` | `nav2` | `vla` | `rl_nav`. Sets both parts. In `xbox` the arm stays in `teleop`.
 - **`/base/control_mode`** (base only): the same modes plus `hold`.
 - **`/arm/control_mode`** (arm only): `teleop` | `policy` | `rl_arm` | `moveit` | `hold`.
 

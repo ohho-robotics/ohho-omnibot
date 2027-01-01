@@ -151,6 +151,8 @@ ros2 launch omnibot_arm arm.launch.py
 ros2 launch omnibot_lerobot teleop_record.launch.py
 ```
 
+To set up and test the physical robot, follow [docs/pi-setup.md](docs/pi-setup.md).
+
 The Pi and the GPU workstation use one RMW, `rmw_cyclonedds_cpp`, and a Cyclone DDS profile with static peers. Domain id, peer addresses, firewall ports, WSL2, and the checks (`ros2 doctor --report`, `ros2 node list`, `ros2 topic hz`) are in [docs/network.md](docs/network.md).
 
 Three nodes stay off unless you opt in. Their packages are not in this repository. If the package is missing, launch logs one warning that names it and does not start the node.
@@ -326,7 +328,7 @@ flowchart LR
     V[VLA policy_node]
     R[RL policy]
   end
-  CM["/control_mode<br/>teleop · nav2 · vla · rl_nav<br/>or one mode per part"]
+  CM["/control_mode<br/>teleop · xbox · nav2 · vla · rl_nav<br/>or one mode per part"]
   ES["/emergency_stop"]
   T --> BM[cmd_vel_mux]
   A --> BM

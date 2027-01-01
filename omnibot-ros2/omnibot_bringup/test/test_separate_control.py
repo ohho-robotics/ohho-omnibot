@@ -402,3 +402,26 @@ def test_a_new_arm_goal_does_not_loosen_the_grip():
     assert keep_grip(-0.1, 0.15) == pytest.approx(0.05)
     # Not held up by anything: the target stays what it was.
     assert keep_grip(0.8, 0.79) == pytest.approx(0.8)
+
+
+def test_xbox_mode_drives_the_base_and_leaves_the_arm_in_teleop():
+    pair = Pair()
+    assert pair.base.set_mode("xbox")
+    assert pair.arm.set_control_mode("xbox")
+    pair.step()
+    assert pair.base.base_allows("xbox")
+    assert not any(map(pair.base.base_allows, ("teleop", "nav2", "vla", "rl_nav")))
+    assert pair.arm.active_mode == "teleop"
+    # Both are moved by hand, so the arm does not limit the base.
+    assert pair.base.base_limit(pair.now) == "free"
+
+    pair.base.set_emergency_stop(True)
+    assert pair.base.mode == "teleop"
+    assert not pair.base.set_mode("xbox")
+
+
+def test_every_mode_but_xbox_ignores_the_controller():
+    base = StreamGate()
+    for mode in ("teleop", "nav2", "vla", "rl_nav"):
+        base.set_mode(mode)
+        assert not base.base_allows("xbox")

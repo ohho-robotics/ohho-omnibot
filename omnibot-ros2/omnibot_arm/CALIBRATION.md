@@ -10,7 +10,9 @@ The arm driver converts servo counts to radians with
 
 That is the STS3215 half-turn, not a measurement of this robot. Joint zero will be wrong until a calibration file is loaded. This repository does not contain measured ticks. Do not paste guessed numbers into `arm_params.yaml`.
 
-Nothing here opens a serial port. E-stop, torque latch, `max_joint_delta_rad` (0.15), and `command_timeout_sec` (0.2) are unchanged.
+The driver needs LeRobot 0.3.3: run `./scripts/setup_pi.sh --arm`, then `source scripts/robot_env.sh`. Without it, or when a bus does not connect, the driver exits with an error. It runs without an arm only with `simulate:=true`. The LeRobot 0.3.3 support is tested with a fake bus, not on hardware.
+
+The calibration steps below do not open a serial port, except `lerobot-calibrate`. E-stop, torque latch, `max_joint_delta_rad` (0.15), and `command_timeout_sec` (0.2) are unchanged.
 
 ## What file the launch loads
 
@@ -35,10 +37,10 @@ These launches accept the same two arguments. The driver also reads the env vars
 ros2 launch omnibot_arm arm.launch.py calibration_file:=/path/to/so101_<id>.yaml
 ros2 launch omnibot_arm arm.launch.py robot_id:=<id>
 ros2 launch omnibot_bringup mobile_manipulation.launch.py robot_id:=<id>
-ros2 launch omnibot_bringup master/omnibot_pi.launch.py robot_id:=<id>
+ros2 launch omnibot_bringup omnibot_pi.launch.py robot_id:=<id>
 ```
 
-Gazebo `simulation.launch.py` and `isaac_sim.launch.py` do not declare those args. Export `OMNIBOT_ARM_CALIBRATION` or `OMNIBOT_ARM_ROBOT_ID` before starting them. With neither set, the sim keeps the factory ticks and the driver logs the same banner.
+Gazebo `simulation.launch.py` and `isaac_sim.launch.py` do not declare those args. Export `OMNIBOT_ARM_CALIBRATION` or `OMNIBOT_ARM_ROBOT_ID` before starting them. They set `simulate` themselves, so they never open the arm's port. With neither set, the sim keeps the factory ticks and the driver logs the same banner.
 
 ## Yaml the driver accepts
 
@@ -128,5 +130,5 @@ On launch you should see `Loaded SO-101 home_ticks ...` and no factory banner. `
 - `wrist_roll` home tick 2047 (full-range record) is the zero you want, or record a different pose and edit the yaml from a real read. Do not invent the number.
 - Gripper: LeRobot's own 0–100 scale puts 0 at `range_min`. This loader uses the range midpoint as 0 radians for the gripper too. Confirm open and closed against the URDF.
 - Any `drive_mode` other than 0. The warning means joint direction was not applied.
-- Leader and follower JSON midpoints differ. The driver cannot load two vectors. Decide which pose is zero before teleop.
+- Leader and follower JSON midpoints differ. The driver cannot load two vectors. Decide which pose is zero before [leader teleop](../../docs/leader-teleop.md).
 - A motion after load stays inside the joint limits and the 0.15 rad per-cycle cap, and `/emergency_stop` still drops torque.
