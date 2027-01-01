@@ -321,6 +321,8 @@ class Robot:
             missing["rl_arm"] = "the RL arm policy is not running"
         elif self._fresh(self._object) is None:
             missing["rl_arm"] = "nothing tracks the object"
+        elif self._node.count_publishers("/rl_arm/place_pose") == 0:
+            missing["rl_arm"] = "nothing says where to put the object"
         distance = None
         here = self.here()
         if step is not None and step.goal is not None and here is not None:

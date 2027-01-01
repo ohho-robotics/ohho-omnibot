@@ -46,7 +46,7 @@ METHODS = (
         ("pick", "place", "task"), "robot or GPU PC", 60.0, max_ms=POLICY_MAX_MS,
     ),
     Method(
-        "rl_arm", "RL arm policy", ARM, "rl_arm", ("pick",), "robot", 60.0,
+        "rl_arm", "RL arm policy", ARM, "rl_arm", ("task",), "robot", 60.0,
         max_ms=POLICY_MAX_MS,
     ),
 )

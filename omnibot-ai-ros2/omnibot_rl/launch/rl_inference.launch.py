@@ -9,7 +9,7 @@ stack continues to work unchanged when RL modes are not active.
 Nodes started
 ─────────────
   rl_nav_node        — runs Isaac Lab nav policy, publishes /cmd_vel/rl
-  rl_arm_node        — runs Isaac Lab arm policy, publishes /arm/joint_commands/rl
+  rl_arm_node        — runs the arm pick policy, publishes /arm/joint_commands/rl
   arm_cmd_mux        — routes SmolVLA or RL arm commands to /arm/joint_commands/out
   rl_object_pose_node — ArUco-based object pose estimation for arm policy
 
@@ -70,7 +70,8 @@ def generate_launch_description():
     )
 
     # ── RL Arm Node ───────────────────────────────────────────────────────────
-    # Subscribes: /arm/joint_states, /rl_arm/target_pose, /rl_arm/enable, /arm/cmd_mode
+    # Subscribes: /arm/joint_states, /rl_arm/target_pose, /rl_arm/place_pose,
+    #             /arm/control_mode/active
     # Publishes:  /arm/joint_commands/rl  (forwarded by arm_cmd_mux when mode="rl_arm")
     rl_arm_node = Node(
         package="omnibot_rl",

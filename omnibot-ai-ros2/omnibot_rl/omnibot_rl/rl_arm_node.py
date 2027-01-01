@@ -1,353 +1,174 @@
 #!/usr/bin/env python3
-"""
-RL Arm Node for OmniBot sim-to-real deployment.
+"""Runs the reinforcement-learning pick policy on the arm.
 
-Runs an Isaac Lab-trained PPO arm policy (ONNX format) for precision
-manipulation — typically activated for the final approach phase after
-SmolVLA has brought the arm near the target object.
+The policy is an ONNX file trained by ``rl_engine.mujoco_arm``. It sees joint
+positions, the pose of the object and the place to put it. It sees no camera
+image: something else has to find the object. ``rl_object_pose_node`` does that
+on the robot, the simulator does it in a scored run.
 
-The policy outputs joint position **deltas** (not absolute targets).
-This matches the STS3215 servo interface and was trained with action
-delay randomization to cover the 12–25 ms servo bus cycle latency.
+The arm is moved only while ``arm_cmd_mux`` reports ``rl_arm`` on
+``/arm/control_mode/active``, and only with fresh inputs from the area the
+policy was trained on. Otherwise nothing is published and the arm driver holds.
 
-Observation vector (30D — must match training env exactly):
-  [0:6]   joint_pos_norm  — joint positions normalized to [-1, 1] by URDF limits
-  [6:12]  joint_vel       — estimated joint velocities (rad/s)
-  [12:15] ee_pos          — end-effector position in base_link frame (m)
-  [15:21] ee_rot_mat_cols — EE rotation matrix columns 0 and 1 (6D, continuous)
-  [21:24] target_pos      — target object position in base_link frame (m)
-  [24]    gripper_opening — normalized gripper opening [0, 1]
-  [25:31] previous_action — last 6D delta action (rad)
-  NOTE: indices 25–30 = previous action → total 31D? Recheck: 6+6+3+6+3+1+6=31.
-        Trimmed to 30D by excluding gripper_vel (index 11→set to 0).
+Subscribed:
+    /arm/joint_states         sensor_msgs/JointState
+    /arm/control_mode/active  std_msgs/String
+    /rl_arm/target_pose       geometry_msgs/PoseStamped (base_link), the object
+    /rl_arm/place_pose        geometry_msgs/PoseStamped (base_link), table level
 
-  Actual layout used in training:
-  [0:6]   joint_pos_norm   6D
-  [6:11]  arm_joint_vel    5D  (joints 1–5; gripper vel omitted)
-  [11:14] ee_pos           3D
-  [14:20] ee_rot_6d        6D
-  [20:23] target_pos       3D
-  [23]    gripper_opening  1D
-  [24:30] previous_action  6D
-  Total: 30D
-
-Action vector (6D):
-  [Δq0 … Δq5] — joint position deltas (rad/step), clipped to ±0.05 rad.
-  Applied as absolute position targets by accumulation.
-
-Topics
-──────
-  Subscribed:
-    /arm/joint_states      sensor_msgs/JointState
-    /rl_arm/target_pose    geometry_msgs/PoseStamped  (base_link frame)
-    /arm/cmd_mode          std_msgs/String
-
-  Published:
-    /arm/joint_commands/rl sensor_msgs/JointState  (20 Hz)
+Published:
+    /arm/joint_commands/rl    sensor_msgs/JointState, 20 Hz
+    /rl_arm/runtime           std_msgs/String, JSON, latched
+    /rl_arm/inference_ms      std_msgs/Float64
 """
 
+import json
 import math
+import os
+import time
 
-import numpy as np
 import rclpy
 from geometry_msgs.msg import PoseStamped
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import JointState
-from std_msgs.msg import String
+from std_msgs.msg import Float64, String
 
-try:
-    import onnxruntime as ort
+from omnibot_rl import pick_observation as pick
+from omnibot_rl.pick_controller import PickController
 
-    ONNX_AVAILABLE = True
-except ImportError:
-    ONNX_AVAILABLE = False
+LATCHED = QoSProfile(
+    depth=1,
+    reliability=ReliabilityPolicy.RELIABLE,
+    durability=DurabilityPolicy.TRANSIENT_LOCAL,
+)
 
 
-# ── Constants from arm_params.yaml / URDF ────────────────────────────────────
-JOINT_NAMES = [
-    "arm_shoulder_pan",
-    "arm_shoulder_lift",
-    "arm_elbow_flex",
-    "arm_wrist_flex",
-    "arm_wrist_roll",
-    "arm_gripper",
-]
-# Must match arm_driver_node.py defaults (SO-101 arm + URDF limits).
-# These are also used in Isaac Lab training and ONNX export.
-JOINT_MIN = np.array([-3.14, -1.57, -1.57, -1.57, -3.14, -0.1])
-JOINT_MAX = np.array([3.14, 1.57, 1.57, 1.57, 3.14, 0.8])
-JOINT_HOME = np.zeros(6)  # radians (home = 2048 ticks = 0 rad offset)
+def load_policy(path):
+    """Return a function from observation to action. Raises if it does not fit."""
+    import onnxruntime
 
-OBS_DIM = 30
-ACTION_DIM = 6
-MAX_DELTA = 0.05  # rad/step — safe delta matching training env
-POLICY_HZ = 20.0
+    session = onnxruntime.InferenceSession(path, providers=["CPUExecutionProvider"])
+    entry = session.get_inputs()[0]
+    if entry.shape[-1] != pick.OBSERVATION_DIM:
+        raise ValueError(
+            f"the policy reads {entry.shape[-1]} values, this robot sends "
+            f"{pick.OBSERVATION_DIM}. Train it with rl_engine.mujoco_arm"
+        )
+    return lambda view: session.run(None, {entry.name: view})[0]
 
 
 class RLArmNode(Node):
-    """
-    Inference node for the Isaac Lab-trained arm manipulation policy.
-
-    Outputs /arm/joint_commands/rl. arm_cmd_mux selects this stream
-    only when /arm/cmd_mode == "rl_arm".
-    """
-
     def __init__(self):
         super().__init__("rl_arm_node")
-
-        # ── Parameters ───────────────────────────────────────────────────────
         self.declare_parameter("policy_path", "~/models/omnibot_arm_policy.onnx")
-        self.declare_parameter("policy_hz", POLICY_HZ)
-        self.declare_parameter("max_delta", MAX_DELTA)
-        self.declare_parameter("joint_names", JOINT_NAMES)
+        # base_link above base_footprint, in metres (omnibot.urdf.xacro).
+        self.declare_parameter("base_link_height", 0.073)
+        path = os.path.expanduser(str(self.get_parameter("policy_path").value))
+        self._height = float(self.get_parameter("base_link_height").value)
+        self._selected = False
+        self._controller = None
+        error = ""
+        try:
+            self._controller = PickController(load_policy(path))
+            self.get_logger().info(f"Loaded arm policy {path}")
+        except Exception as exc:
+            error = f"{type(exc).__name__}: {exc}"
+            self.get_logger().error(f"No arm policy, the arm will not move: {error}")
 
-        policy_path = self.get_parameter("policy_path").value
-        hz = self.get_parameter("policy_hz").value
-        self._max_delta = self.get_parameter("max_delta").value
-        joint_names_param = self.get_parameter("joint_names").value
-        self._joint_names = list(joint_names_param)
-        n_joints = len(self._joint_names)
-
-        # ── State ────────────────────────────────────────────────────────────
-        self._active_mode: str = "policy"
-        self._selected: bool = False
-        self._joint_pos: np.ndarray = np.zeros(n_joints)
-        self._joint_vel: np.ndarray = np.zeros(n_joints)
-        self._prev_joint_pos: np.ndarray = np.zeros(n_joints)
-        self._prev_action: np.ndarray = np.zeros(ACTION_DIM)
-        self._target_pos: np.ndarray = np.zeros(3)  # base_link frame
-        self._accum_pos: np.ndarray = np.zeros(n_joints)  # accumulated joint targets
-        self._has_joint_state: bool = False
-        self._dt: float = 1.0 / hz
-
-        # ── Load ONNX policy ─────────────────────────────────────────────────
-        self._session = None
-        if ONNX_AVAILABLE:
-            import os
-
-            path = os.path.expanduser(policy_path)
-            if os.path.exists(path):
-                try:
-                    self._session = ort.InferenceSession(
-                        path,
-                        providers=["CUDAExecutionProvider", "CPUExecutionProvider"],
-                    )
-                    self.get_logger().info(f"Loaded arm policy: {path}")
-                except Exception as exc:
-                    self.get_logger().error(f"Failed to load arm policy: {exc}")
-            else:
-                self.get_logger().warn(
-                    f"Arm policy not found at {path}. "
-                    "Node will hold current joint positions until a policy is loaded."
+        self._out = self.create_publisher(JointState, "/arm/joint_commands/rl", 10)
+        self._runtime = self.create_publisher(String, "/rl_arm/runtime", LATCHED)
+        self._time = self.create_publisher(Float64, "/rl_arm/inference_ms", 10)
+        self.create_subscription(JointState, "/arm/joint_states", self._on_joints, 10)
+        self.create_subscription(
+            String, "/arm/control_mode/active", self._on_mode, 10
+        )
+        self.create_subscription(PoseStamped, "/rl_arm/target_pose", self._on_object, 10)
+        self.create_subscription(PoseStamped, "/rl_arm/place_pose", self._on_place, 10)
+        self.create_timer(1.0 / pick.CONTROL_HZ, self._tick)
+        self._runtime.publish(
+            String(
+                data=json.dumps(
+                    {
+                        "model_type": "rl_arm",
+                        "checkpoint": path,
+                        "device": "cpu",
+                        "loaded": self._controller is not None,
+                        "dummy": False,
+                        "error": error,
+                        "image_keys": [],
+                        "max_joint_delta_rad": pick.MAX_STEP_RAD,
+                    }
                 )
-        else:
-            self.get_logger().warn(
-                "onnxruntime not installed. Install with: pip install onnxruntime-gpu"
             )
-
-        # ── Subscriptions ────────────────────────────────────────────────────
-        self.create_subscription(JointState, "/arm/joint_states", self._joint_cb, 10)
-        self.create_subscription(
-            PoseStamped, "/rl_arm/target_pose", self._target_cb, 10
-        )
-        self.create_subscription(String, "/arm/cmd_mode", self._mode_cb, 10)
-        # The arm can also be given this method on its own, by /arm/control_mode
-        # or by the person in control. The mux reports the result here.
-        self.create_subscription(
-            String, "/arm/control_mode/active", self._arm_control_cb, 10
         )
 
-        # ── Publisher ────────────────────────────────────────────────────────
-        self._cmd_pub = self.create_publisher(JointState, "/arm/joint_commands/rl", 10)
+    def _now(self):
+        return self.get_clock().now().nanoseconds * 1e-9
 
-        # ── Inference timer ──────────────────────────────────────────────────
-        self.create_timer(1.0 / hz, self._inference_step)
-
-        self.get_logger().info(
-            f"RLArmNode ready. Policy Hz: {hz}. "
-            'Publishes to /arm/joint_commands/rl when arm/cmd_mode="rl_arm".'
-        )
-
-    # ── Callbacks ────────────────────────────────────────────────────────────
-
-    def _mode_cb(self, msg: String) -> None:
-        self._active_mode = msg.data.strip().lower()
-
-    def _arm_control_cb(self, msg: String) -> None:
+    def _on_mode(self, msg):
         selected = msg.data == "rl_arm"
-        if selected and not self._selected:
-            # Start from where the arm is now, not from an earlier target.
-            self._accum_pos = self._joint_pos.copy()
+        if self._controller is not None and selected != self._selected:
+            self._controller.stop()
         self._selected = selected
 
-    def _joint_cb(self, msg: JointState) -> None:
-        """Update joint position and estimate velocity numerically."""
-        n = len(self._joint_names)
-        pos = np.zeros(n)
-        name_to_idx = {name: i for i, name in enumerate(msg.name)}
-        for i, jname in enumerate(self._joint_names):
-            if jname in name_to_idx:
-                pos[i] = msg.position[name_to_idx[jname]]
-        if not self._has_joint_state:
-            self._accum_pos = pos.copy()
-            self._prev_joint_pos = pos.copy()
-            self._has_joint_state = True
-        else:
-            self._joint_vel = (pos - self._prev_joint_pos) / max(self._dt, 1e-6)
-            self._prev_joint_pos = self._joint_pos.copy()
-        self._joint_pos = pos
+    def _on_joints(self, msg):
+        if self._controller is not None:
+            self._controller.on_joints(msg.name, msg.position, self._now())
 
-    def _target_cb(self, msg: PoseStamped) -> None:
-        self._target_pos = np.array(
-            [
-                msg.pose.position.x,
-                msg.pose.position.y,
-                msg.pose.position.z,
-            ]
-        )
+    def _point(self, msg):
+        """Position in base_footprint, or None in another frame."""
+        if msg.header.frame_id != "base_link":
+            self.get_logger().warn(
+                f"pose in {msg.header.frame_id!r} ignored, base_link expected",
+                throttle_duration_sec=5.0,
+            )
+            return None
+        p = msg.pose.position
+        return p.x, p.y, p.z + self._height
 
-    # ── Inference ────────────────────────────────────────────────────────────
+    def _on_object(self, msg):
+        point = self._point(msg)
+        if point is not None and self._controller is not None:
+            q = msg.pose.orientation
+            yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y**2 + q.z**2))
+            self._controller.on_object(point, yaw, self._now())
 
-    def _inference_step(self) -> None:
-        """Build observation, run policy, publish joint command."""
-        if not self._has_joint_state:
+    def _on_place(self, msg):
+        point = self._point(msg)
+        if point is not None and self._controller is not None:
+            self._controller.on_place(point, self._now())
+
+    def _tick(self):
+        if self._controller is None or not self._selected:
             return
-
-        obs = self._build_obs()
-        if obs is None:
+        started = time.monotonic()
+        target, problem = self._controller.step(self._now())
+        if target is None:
+            self.get_logger().warn(
+                f"arm not moved: {problem}", throttle_duration_sec=5.0
+            )
             return
-
-        wanted = self._selected or self._active_mode == "rl_arm"
-        if self._session is not None and wanted:
-            try:
-                obs_np = obs.astype(np.float32).reshape(1, OBS_DIM)
-                raw = self._session.run(None, {"obs": obs_np})[0]
-                delta = np.array(raw).flatten()[:ACTION_DIM]
-            except Exception as exc:
-                self.get_logger().error(
-                    f"Arm policy inference error: {exc}", throttle_duration_sec=5.0
-                )
-                delta = np.zeros(ACTION_DIM)
-        else:
-            # When not in rl_arm mode, output nothing (arm_cmd_mux won't
-            # route this anyway, but avoid spurious commands)
-            return
-
-        # Clip delta and accumulate
-        delta = np.clip(delta, -self._max_delta, self._max_delta)
-        self._accum_pos += delta
-        # Enforce joint limits
-        self._accum_pos = np.clip(self._accum_pos, JOINT_MIN, JOINT_MAX)
-        self._prev_action = delta.copy()
-
-        self._publish_joint_cmd(self._accum_pos)
-
-    def _build_obs(self) -> np.ndarray | None:
-        """Assemble the 30D observation vector matching the training env."""
-        # Normalize joint positions to [-1, 1]
-        joint_range = JOINT_MAX - JOINT_MIN
-        joint_pos_norm = 2.0 * (self._joint_pos - JOINT_MIN) / joint_range - 1.0
-
-        # Arm joint velocities (5D — joints 0–4; gripper vel set to 0)
-        arm_vel = self._joint_vel[:5]
-
-        # EE position in base_link frame — approximate FK using last 3 joints
-        # In deployment the actual FK is from arm_driver_node's FK or TF.
-        # For simplicity, use target_pos as a stand-in for relative positioning.
-        # The policy was trained with ee_pos computed from Isaac Sim's FK.
-        # Provide current joint-based estimate: simplified planar FK
-        ee_pos = _approx_ee_position(self._joint_pos)
-
-        # EE rotation as 6D (first two columns of rotation matrix) — simplified
-        # Use identity + shoulder_pan rotation as a zeroth-order approximation
-        ee_rot_6d = _approx_ee_rotation_6d(self._joint_pos)
-
-        # Gripper opening normalized [0, 1]
-        gripper_norm = (self._joint_pos[5] - JOINT_MIN[5]) / (
-            JOINT_MAX[5] - JOINT_MIN[5] + 1e-8
-        )
-        gripper_norm = float(np.clip(gripper_norm, 0.0, 1.0))
-
-        obs = np.concatenate(
-            [
-                joint_pos_norm,  # [0:6]
-                arm_vel,  # [6:11]
-                ee_pos,  # [11:14]
-                ee_rot_6d,  # [14:20]
-                self._target_pos,  # [20:23]
-                [gripper_norm],  # [23]
-                self._prev_action,  # [24:30]
-            ]
-        )
-        return obs.astype(np.float32)
-
-    def _publish_joint_cmd(self, positions: np.ndarray) -> None:
+        self._time.publish(Float64(data=(time.monotonic() - started) * 1000.0))
         msg = JointState()
         msg.header.stamp = self.get_clock().now().to_msg()
-        msg.name = self._joint_names
-        msg.position = positions.tolist()
-        self._cmd_pub.publish(msg)
-
-
-# ── Simplified FK helpers ─────────────────────────────────────────────────────
-
-
-def _approx_ee_position(q: np.ndarray) -> np.ndarray:
-    """
-    Very rough planar FK for OmniBot SO-101 arm.
-    Provides a first-order estimate for the RL policy observation.
-    Link lengths (from URDF xacro, approximate):
-      L1 (shoulder → upper arm)  ≈ 0.105 m
-      L2 (upper arm → lower arm) ≈ 0.105 m
-      L3 (lower arm → wrist)     ≈ 0.085 m
-    Rotation axis is Z for all joints (from URDF analysis).
-    """
-    L1, L2, L3 = 0.105, 0.105, 0.085
-    q0, q1, q2, q3 = q[0], q[1], q[2], q[3]
-
-    # Planar 2D FK in shoulder plane, then rotate by shoulder_pan
-    cum_angle = q1
-    x2d = L1 * math.cos(cum_angle)
-    y2d = L1 * math.sin(cum_angle)
-    cum_angle += q2
-    x2d += L2 * math.cos(cum_angle)
-    y2d += L2 * math.sin(cum_angle)
-    cum_angle += q3
-    x2d += L3 * math.cos(cum_angle)
-    y2d += L3 * math.sin(cum_angle)
-
-    # Rotate by shoulder_pan around vertical axis
-    # Base mount offset: x=0.055 m from top plate center
-    base_x = 0.055
-    cos_pan = math.cos(q0)
-    sin_pan = math.sin(q0)
-    ee_x = base_x + cos_pan * x2d
-    ee_y = sin_pan * x2d
-    ee_z = y2d  # vertical
-
-    return np.array([ee_x, ee_y, ee_z], dtype=np.float32)
-
-
-def _approx_ee_rotation_6d(q: np.ndarray) -> np.ndarray:
-    """
-    Approximate EE orientation as first two columns of a rotation matrix (6D).
-    Returns identity-like values with shoulder_pan applied.
-    """
-    q0 = q[0]
-    c0, s0 = math.cos(q0), math.sin(q0)
-    # Column 0 of rotation matrix (x-axis of EE in base frame)
-    col0 = np.array([c0, s0, 0.0])
-    # Column 1 (y-axis)
-    col1 = np.array([-s0, c0, 0.0])
-    return np.concatenate([col0, col1]).astype(np.float32)
+        msg.name = list(pick.JOINT_NAMES)
+        msg.position = target.tolist()
+        self._out.publish(msg)
 
 
 def main(args=None):
     rclpy.init(args=args)
     node = RLArmNode()
-    rclpy.spin(node)
-    node.destroy_node()
-    rclpy.shutdown()
+    try:
+        rclpy.spin(node)
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+    finally:
+        node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
 
 
 if __name__ == "__main__":

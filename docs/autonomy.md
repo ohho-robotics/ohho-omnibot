@@ -56,6 +56,7 @@ The second one runs in Gazebo (`cup-task` job). It presses the emergency stop du
 
 ## Limits
 
+- `rl_arm` stays unavailable: it needs `/rl_arm/place_pose`, and nothing in this launch publishes it.
 - It has run in Gazebo only, never on a real robot. No robot launch file starts it.
 - In the simulation, the cup's position comes from Gazebo, not from a camera. `policy` in the test is a stand-in that closes the gripper on air.
 - The stands are 28 cm high. The arm cannot reach the apartment's desk (76 cm) or counter.

@@ -91,6 +91,9 @@ def _launch_setup(context, *args, **kwargs):
     plumbing = _enabled(LaunchConfiguration("plumbing").perform(context))
     openvla_4bit = _enabled(LaunchConfiguration("openvla_4bit").perform(context))
 
+    rl_arm = model_type == "rl_arm"
+    record_video = _enabled(LaunchConfiguration("record_video").perform(context))
+
     bringup = FindPackageShare("omnibot_bringup").perform(context)
     hybrid = FindPackageShare("omnibot_hybrid").perform(context)
     lerobot = FindPackageShare("omnibot_lerobot").perform(context)
@@ -107,7 +110,8 @@ def _launch_setup(context, *args, **kwargs):
             "arm": "true",
             "rosbridge": "false",
             "descriptor": "false",
-            "vr": "true",
+            # The RL arm policy sees no camera, so none is rendered for it.
+            "vr": "true" if record_video or not rl_arm else "false",
             "vr_camera_width": LaunchConfiguration("camera_width").perform(context),
             "vr_camera_rate": LaunchConfiguration("camera_rate").perform(context),
             "pick_place_layout": LaunchConfiguration("layout").perform(context),
@@ -162,7 +166,30 @@ def _launch_setup(context, *args, **kwargs):
         ],
         remappings=[("/cmd_vel", "/cmd_vel/vla")],
     )
-    actions = [gazebo, safety, base_mux, arm_mux, policy]
+    actions = [gazebo, safety, base_mux, arm_mux]
+    if rl_arm:
+        actions += [
+            Node(
+                package="omnibot_lerobot",
+                executable="sim_pick_poses",
+                name="sim_pick_poses",
+                output="screen",
+                parameters=[{"use_sim_time": True, "world": world}],
+            ),
+            Node(
+                package="omnibot_rl",
+                executable="rl_arm_node",
+                name="rl_arm_node",
+                output="screen",
+                parameters=[{"policy_path": checkpoint, "use_sim_time": True}],
+                remappings=[
+                    ("/rl_arm/runtime", "/policy/runtime"),
+                    ("/rl_arm/inference_ms", "/policy/inference_ms"),
+                ],
+            ),
+        ]
+    else:
+        actions.append(policy)
     if run_eval:
         driver = Node(
             package="omnibot_lerobot",
@@ -184,9 +211,7 @@ def _launch_setup(context, *args, **kwargs):
                     "ready_timeout_s": ready_timeout_s,
                     "world": world,
                     "layout": LaunchConfiguration("layout").perform(context),
-                    "record_video": _enabled(
-                        LaunchConfiguration("record_video").perform(context)
-                    ),
+                    "record_video": record_video,
                     "plumbing": plumbing or model_type.startswith("reference_"),
                     "spawn_x": 0.20,
                     "spawn_y": 1.6575,
@@ -238,7 +263,7 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "model_type",
                 default_value="smolvla",
-                description="smolvla | openvla | reference_linear | reference_mlp | act | diffusion | serve",
+                description="smolvla | openvla | reference_linear | reference_mlp | act | diffusion | serve | rl_arm",
             ),
             DeclareLaunchArgument(
                 "checkpoint",
